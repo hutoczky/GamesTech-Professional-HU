@@ -14,6 +14,7 @@
   let activeHubUrl = stableHubUrl;
   let activeHubTitle = 'Professional Unified HUB V2.0.34 R14.4';
   let activeHubDescription = 'Windows + Linux • korábbi stabil GamesTech HUB letöltés';
+  let activeDunePreview = false;
 
   async function updateHubLinkWhenPublished() {
     try {
@@ -34,7 +35,7 @@
       const response = await fetch(api, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
       if (!response.ok) return;
       const release = await response.json();
-      if (release.draft || release.prerelease) return;
+      if (release.draft || (release.prerelease && latest.preview !== true)) return;
       const asset = Array.isArray(release.assets) && release.assets.find(entry =>
         entry.name === latest.file && entry.size === latest.size &&
         entry.state === 'uploaded' && entry.browser_download_url === latest.url &&
@@ -44,7 +45,8 @@
 
       const previous = activeHubUrl;
       activeHubUrl = latest.url;
-      activeHubTitle = (latest.version || '').includes('all-backends')
+      activeDunePreview = latest.version === '2.0.34-r16.0-preview' && latest.preview === true;
+      activeHubTitle = activeDunePreview ? 'Professional Unified HUB R16.0 – ELŐZETES' : (latest.version || '').includes('all-backends')
         ? 'Professional Unified HUB R14.4 – All Backends Fix'
         : 'Professional Unified HUB ' + (latest.version || '– aktuális kiadás');
       activeHubDescription = String(latest.notes || 'Windows + Linux • grafikus GamesTech fordító').slice(0, 240);
@@ -495,17 +497,23 @@
     }
   });
 
+  const dunePreviewBody = () =>
+    '<p><strong>Dune: Awakening 1.6.0.0 – R16.0 előzetes magyarítás.</strong></p>' +
+    '<p>55 345 kulcsból 49 671 feldolgozva (89,75%); 5 674 még feldolgozandó. Steam build: 26983797.</p>' +
+    '<p>A teljes játékbeli magyarítás és a Windows natív fagyásmentesség még nem igazolt.</p>' +
+    (activeDunePreview
+      ? '<p>Az ellenőrzött R16.0 ZIP letölthető.</p>'
+      : '<p>Az R16.0 csomag elkészült, a GitHub feltöltés még szükséges. A jelenlegi HUB-letöltés változatlan.</p>') +
+    '<p><a href="https://github.com/hutoczky/GamesTech-Professional-HU/issues/1" target="_blank" rel="noopener noreferrer">Fejlesztési állapot</a></p>';
+
   document.querySelectorAll('[data-game]').forEach(card => {
     card.addEventListener('click', () => {
       const game = card.dataset.game;
       if (game === 'Dune: Awakening') {
         openModal(
           'Dune: Awakening – 1.6.0.0 (Blood and Ice)',
-          '<p><strong>A 2026. december 1-jei játékfrissítéshez a GamesTech magyarítás még nincs hitelesítve.</strong></p>' +
-          '<p>A 1.6.0.0 új helyszíneket, tárgyakat, küldetéseket és menüfeliratokat hozott. A korábbi Dune V1.5R2 fordítás nem tekinthető ellenőrzött 1.6-os magyarításnak.</p>' +
-          '<p>A korábbi HUB-ot és a többi játékfordítást nem módosítottuk. A teljes fordítás kiadásához az 1.6.0.0 lokalizációs forrásainak összevetése szükséges.</p>' +
-          '<p><a href="https://duneawakening.com/news/dune-awakening-blood-and-ice-expansion-patch-notes/" target="_blank" rel="noopener noreferrer">Hivatalos 1.6.0.0 változáslista</a></p>',
-          '<a href="https://github.com/hutoczky/GamesTech-Professional-HU/issues/1" target="_blank" rel="noopener noreferrer">Fordítás és kompatibilitás állapota a GitHubon</a>'
+          dunePreviewBody(),
+          activeDunePreview ? downloadActions() : ''
         );
         return;
       }
@@ -568,10 +576,8 @@
     next: () => showToast('Következő galériakép'),
     'news-dune': () => openModal(
       'Dune: Awakening – Blood and Ice (1.6.0.0)',
-      '<p><strong>Új Dune-játékverzió: 2026. december 1.</strong></p>' +
-      '<p>A meglévő magyarítás 1.6-os működése még nem igazolt. Az új lokalizációs állományok ellenőrzése és fordítása szükséges.</p>' +
-      '<p>A letöltőben egyelőre a korábbi stabil GamesTech HUB érhető el, nem az 1.6-hoz igazolt Dune-fordítás.</p>',
-      '<a href="https://github.com/hutoczky/GamesTech-Professional-HU/issues/1" target="_blank" rel="noopener noreferrer">Az 1.6 magyarítás állapota</a>'
+      dunePreviewBody(),
+      activeDunePreview ? downloadActions() : ''
     ),
     'news-installer': () => openModal(
       'Új telepítő rendszer',
