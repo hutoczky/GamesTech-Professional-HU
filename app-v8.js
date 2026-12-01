@@ -45,8 +45,8 @@
 
       const previous = activeHubUrl;
       activeHubUrl = latest.url;
-      activeDunePreview = latest.version === '2.0.34-r16.0-preview' && latest.preview === true;
-      activeHubTitle = activeDunePreview ? 'Professional Unified HUB R16.0 – ELŐZETES' : (latest.version || '').includes('all-backends')
+      activeDunePreview = latest.version === '2.0.34-r16.1-preview' && latest.preview === true;
+      activeHubTitle = activeDunePreview ? 'Professional Unified HUB R16.1 – ELŐZETES' : (latest.version || '').includes('all-backends')
         ? 'Professional Unified HUB R14.4 – All Backends Fix'
         : 'Professional Unified HUB ' + (latest.version || '– aktuális kiadás');
       activeHubDescription = String(latest.notes || 'Windows + Linux • grafikus GamesTech fordító').slice(0, 240);
@@ -498,12 +498,12 @@
   });
 
   const dunePreviewBody = () =>
-    '<p><strong>Dune: Awakening 1.6.0.0 – R16.0 előzetes magyarítás.</strong></p>' +
-    '<p>55 345 kulcsból 49 671 feldolgozva (89,75%); 5 674 még feldolgozandó. Steam build: 26983797.</p>' +
+    '<p><strong>Dune: Awakening 1.6.0.0 – R16.1 előzetes magyarítás.</strong></p>' +
+    '<p>55 345 kulcsból 49 671 feldolgozva (89,75%); 5 674 még feldolgozandó. Automatikus keresés javítva, Linux útvonaltesztek: 104/104. Steam build: 26983797.</p>' +
     '<p>A teljes játékbeli magyarítás és a Windows natív fagyásmentesség még nem igazolt.</p>' +
     (activeDunePreview
-      ? '<p>Az ellenőrzött R16.0 ZIP letölthető.</p>'
-      : '<p>Az R16.0 csomag elkészült, a GitHub feltöltés még szükséges. A jelenlegi HUB-letöltés változatlan.</p>') +
+      ? '<p>Az ellenőrzött R16.1 ZIP letölthető.</p>'
+      : '<p>Az R16.1 csomag elkészült, a GitHub feltöltés még szükséges. A jelenlegi HUB-letöltés változatlan.</p>') +
     '<p><a href="https://github.com/hutoczky/GamesTech-Professional-HU/issues/1" target="_blank" rel="noopener noreferrer">Fejlesztési állapot</a></p>';
 
   document.querySelectorAll('[data-game]').forEach(card => {
