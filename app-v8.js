@@ -498,6 +498,17 @@
   document.querySelectorAll('[data-game]').forEach(card => {
     card.addEventListener('click', () => {
       const game = card.dataset.game;
+      if (game === 'Dune: Awakening') {
+        openModal(
+          'Dune: Awakening – 1.6.0.0 (Blood and Ice)',
+          '<p><strong>A 2026. december 1-jei játékfrissítéshez a GamesTech magyarítás még nincs hitelesítve.</strong></p>' +
+          '<p>A 1.6.0.0 új helyszíneket, tárgyakat, küldetéseket és menüfeliratokat hozott. A korábbi Dune V1.5R2 fordítás nem tekinthető ellenőrzött 1.6-os magyarításnak.</p>' +
+          '<p>A korábbi HUB-ot és a többi játékfordítást nem módosítottuk. A teljes fordítás kiadásához az 1.6.0.0 lokalizációs forrásainak összevetése szükséges.</p>' +
+          '<p><a href="https://duneawakening.com/news/dune-awakening-blood-and-ice-expansion-patch-notes/" target="_blank" rel="noopener noreferrer">Hivatalos 1.6.0.0 változáslista</a></p>',
+          '<a href="https://github.com/hutoczky/GamesTech-Professional-HU/issues/1" target="_blank" rel="noopener noreferrer">Fordítás és kompatibilitás állapota a GitHubon</a>'
+        );
+        return;
+      }
       openModal(
         game,
         '<p><strong>' + escapeHtml(game) + '</strong> a GamesTech Professional HU játékfordítási felület része.</p>' +
@@ -556,9 +567,11 @@
     previous: () => showToast('Előző galériakép'),
     next: () => showToast('Következő galériakép'),
     'news-dune': () => openModal(
-      'Dune: Awakening magyarítás',
-      '<p>A Dune: Awakening a GamesTech Professional HU kiemelt fordításai között szerepel.</p>',
-      downloadActions()
+      'Dune: Awakening – Blood and Ice (1.6.0.0)',
+      '<p><strong>Új Dune-játékverzió: 2026. december 1.</strong></p>' +
+      '<p>A meglévő magyarítás 1.6-os működése még nem igazolt. Az új lokalizációs állományok ellenőrzése és fordítása szükséges.</p>' +
+      '<p>A letöltőben egyelőre a korábbi stabil GamesTech HUB érhető el, nem az 1.6-hoz igazolt Dune-fordítás.</p>',
+      '<a href="https://github.com/hutoczky/GamesTech-Professional-HU/issues/1" target="_blank" rel="noopener noreferrer">Az 1.6 magyarítás állapota</a>'
     ),
     'news-installer': () => openModal(
       'Új telepítő rendszer',
