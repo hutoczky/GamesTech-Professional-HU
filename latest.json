@@ -8,5 +8,16 @@
   "windows_launcher": "GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe",
   "linux_launcher": "GamesTech_HU_Professional_Hub_V2.0.34_Linux",
   "notes": "R14.4: Windows késleltetett automatikus felismerés hard fix, referenciahű GamesTech UI, Dune V1.5R2, Windows/Linux, Névjegybe épített egykattintásos frissítő.",
-  "published": true
+  "published": true,
+  "game_compatibility": {
+    "dune_awakening": {
+      "latest_game_version": "1.6.0.0",
+      "update_name": "Blood and Ice",
+      "update_date": "2026-12-01",
+      "latest_verified_hu_version": null,
+      "status": "unverified_after_game_update",
+      "warning_hu": "A Dune: Awakening 1.6.0.0 magyarítása még nem hitelesített; a régi Dune-fordítás nem tekinthető 1.6-kompatibilisnek.",
+      "tracker": "https://github.com/hutoczky/GamesTech-Professional-HU/issues/1"
+    }
+  }
 }
