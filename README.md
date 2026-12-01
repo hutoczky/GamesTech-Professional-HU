@@ -12,7 +12,7 @@ Tervezett GitHub Pages URL:
 
 ## Dune: Awakening – 1.6.0.0 (2026. december 1.)
 
-A GamesTech R16.0 előzetes csomag elkészült a 26983797 Steam-buildhez. 55 345 kulcsból 49 671 feldolgozva (89,75%); 5 674 még feldolgozandó. A játékbeli teljes fordítás és a natív Windows-fagyásmentesség nincs igazolva. Az aktuális letöltési hivatkozás csak a ZIP ellenőrzött feltöltése után vált át.
+A GamesTech R16.1 előzetes csomag elkészült a 26983797 Steam-buildhez. 55 345 kulcsból 49 671 feldolgozva (89,75%); 5 674 még feldolgozandó. Automatikus felismerés: 104/104 Linux próba sikeres; Windows külön keresőfolyamat és 30 másodperces időkorlát. A játékbeli teljes fordítás és a natív Windows-fagyásmentesség nincs igazolva. Az aktuális letöltési hivatkozás csak a ZIP ellenőrzött feltöltése után vált át.
 
 - [Fejlesztési állapot](https://github.com/hutoczky/GamesTech-Professional-HU/issues/1)
 
