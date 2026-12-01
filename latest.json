@@ -15,9 +15,13 @@
       "update_name": "Blood and Ice",
       "update_date": "2026-12-01",
       "latest_verified_hu_version": null,
-      "status": "unverified_after_game_update",
-      "warning_hu": "A Dune: Awakening 1.6.0.0 magyarítása még nem hitelesített; a régi Dune-fordítás nem tekinthető 1.6-kompatibilisnek.",
-      "tracker": "https://github.com/hutoczky/GamesTech-Professional-HU/issues/1"
+      "status": "preview_ready_upload_pending",
+      "warning_hu": "Az R16.1 előzetes csomag elkészült, a GitHub Release ZIP feltöltése még szükséges. A jelenlegi letöltés nem az új kiadás.",
+      "tracker": "https://github.com/hutoczky/GamesTech-Professional-HU/issues/1",
+      "preview_version": "2.0.34-r16.1-preview",
+      "preview_mapped": 49671,
+      "preview_total": 55345,
+      "preview_unresolved": 5674
     }
   }
 }
