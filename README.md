@@ -12,12 +12,9 @@ Tervezett GitHub Pages URL:
 
 ## Dune: Awakening – 1.6.0.0 (2026. december 1.)
 
-A Funcom kiadta a **Blood and Ice** frissítést. Az új játékelemekhez tartozó lokalizációs kulcsok még nincsenek összevetve a GamesTech Dune V1.5R2 fordítással. **Jelenleg nincs igazolt 1.6.0.0-kompatibilis GamesTech Dune-magyarítás.**
+A GamesTech R16.0 előzetes csomag elkészült a 26983797 Steam-buildhez. 55 345 kulcsból 49 671 feldolgozva (89,75%); 5 674 még feldolgozandó. A játékbeli teljes fordítás és a natív Windows-fagyásmentesség nincs igazolva. Az aktuális letöltési hivatkozás csak a ZIP ellenőrzött feltöltése után vált át.
 
-- [Fordítás/frissítési feladat és állapot](https://github.com/hutoczky/GamesTech-Professional-HU/issues/1)
-- [Hivatalos 1.6.0.0 változáslista](https://duneawakening.com/news/dune-awakening-blood-and-ice-expansion-patch-notes/)
-- A jelenlegi HUB letöltése a korábbi stabil kiadásra mutat, amíg az új ZIP nem igazolt és publikált.
-- Az aktuális Dune játékfájlok lokalizációs exportja nélkül a teljes, hitelesített fordítás nem készíthető el. A játékmentéseket, eredeti PAK/UTOC/UCAS fájlokat nem írjuk felül.
+- [Fejlesztési állapot](https://github.com/hutoczky/GamesTech-Professional-HU/issues/1)
 
 ## Letöltések
 
