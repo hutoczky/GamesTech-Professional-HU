@@ -16,6 +16,10 @@ A GamesTech R16.1 előzetes csomag elkészült a 26983797 Steam-buildhez. 55 345
 
 - [Fejlesztési állapot](https://github.com/hutoczky/GamesTech-Professional-HU/issues/1)
 
+## Subnautica 2 – Tar Trek Hotfix 1 (R16.2 előzetes)
+
+Steam build: 26960618. 7 717 kulcsból 6 627 feldolgozva, 1 090 hátravan. 212 új kézi magyarítás, az eredeti játékarchívumok nem módosulnak. A ZIP csak ellenőrzött feltöltés után lesz az aktuális letöltés. A játékbeli és natív Windows teszt nem igazolt.
+
 ## Letöltések
 
 A kiadások a repository **Releases** részében érhetők el:
