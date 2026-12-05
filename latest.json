@@ -16,12 +16,22 @@
       "update_date": "2026-12-01",
       "latest_verified_hu_version": null,
       "status": "preview_ready_upload_pending",
-      "warning_hu": "Az R16.1 előzetes csomag elkészült, a GitHub Release ZIP feltöltése még szükséges. A jelenlegi letöltés nem az új kiadás.",
+      "warning_hu": "A Dune 1.6 előzetes fordítása változatlanul megtalálható az R16.2 csomagban. A GitHub feltöltés még szükséges.",
       "tracker": "https://github.com/hutoczky/GamesTech-Professional-HU/issues/1",
-      "preview_version": "2.0.34-r16.1-preview",
+      "preview_version": "2.0.34-r16.2-preview",
       "preview_mapped": 49671,
       "preview_total": 55345,
       "preview_unresolved": 5674
+    },
+    "subnautica2": {
+      "latest_game_version": "Tar Trek Hotfix 1",
+      "steam_buildid": "26960618",
+      "preview_version": "2.0.34-r16.2-preview",
+      "status": "preview_ready_upload_pending",
+      "records": 7717,
+      "mapped": 6627,
+      "unresolved": 1090,
+      "warning_hu": "Előzetes csomag; a ZIP GitHub feltöltése, natív Windows és játékbeli teszt még szükséges."
     }
   }
 }
