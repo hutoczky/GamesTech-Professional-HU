@@ -15,6 +15,7 @@
   let activeHubTitle = 'Professional Unified HUB V2.0.34 R14.4';
   let activeHubDescription = 'Windows + Linux • korábbi stabil GamesTech HUB letöltés';
   let activeDunePreview = false;
+  let activeSub2Preview = false;
 
   async function updateHubLinkWhenPublished() {
     try {
@@ -45,8 +46,9 @@
 
       const previous = activeHubUrl;
       activeHubUrl = latest.url;
-      activeDunePreview = latest.version === '2.0.34-r16.1-preview' && latest.preview === true;
-      activeHubTitle = activeDunePreview ? 'Professional Unified HUB R16.1 – ELŐZETES' : (latest.version || '').includes('all-backends')
+      activeDunePreview = ['2.0.34-r16.1-preview','2.0.34-r16.2-preview'].includes(latest.version) && latest.preview === true;
+      activeSub2Preview = latest.version === '2.0.34-r16.2-preview' && latest.preview === true;
+      activeHubTitle = activeSub2Preview ? 'Professional Unified HUB R16.2 – ELŐZETES' : activeDunePreview ? 'Professional Unified HUB R16.1 – ELŐZETES' : (latest.version || '').includes('all-backends')
         ? 'Professional Unified HUB R14.4 – All Backends Fix'
         : 'Professional Unified HUB ' + (latest.version || '– aktuális kiadás');
       activeHubDescription = String(latest.notes || 'Windows + Linux • grafikus GamesTech fordító').slice(0, 240);
@@ -498,17 +500,24 @@
   });
 
   const dunePreviewBody = () =>
-    '<p><strong>Dune: Awakening 1.6.0.0 – R16.1 előzetes magyarítás.</strong></p>' +
+    '<p><strong>Dune: Awakening 1.6.0.0 – előzetes magyarítás.</strong></p>' +
     '<p>55 345 kulcsból 49 671 feldolgozva (89,75%); 5 674 még feldolgozandó. Automatikus keresés javítva, Linux útvonaltesztek: 104/104. Steam build: 26983797.</p>' +
     '<p>A teljes játékbeli magyarítás és a Windows natív fagyásmentesség még nem igazolt.</p>' +
     (activeDunePreview
-      ? '<p>Az ellenőrzött R16.1 ZIP letölthető.</p>'
-      : '<p>Az R16.1 csomag elkészült, a GitHub feltöltés még szükséges. A jelenlegi HUB-letöltés változatlan.</p>') +
+      ? '<p>Az ellenőrzött új HUB ZIP letölthető.</p>'
+      : '<p>Az R16.2 csomag elkészült, a GitHub feltöltés még szükséges. A jelenlegi HUB-letöltés változatlan.</p>') +
     '<p><a href="https://github.com/hutoczky/GamesTech-Professional-HU/issues/1" target="_blank" rel="noopener noreferrer">Fejlesztési állapot</a></p>';
 
   document.querySelectorAll('[data-game]').forEach(card => {
     card.addEventListener('click', () => {
       const game = card.dataset.game;
+      if (game === 'Subnautica 2') {
+        openModal('Subnautica 2 – Tar Trek Hotfix 1',
+          '<p><strong>R16.2 – Steam build 26960618.</strong></p><p>7 717 kulcs, 6 627 feldolgozva (85,88%), 1 090 feldolgozatlan. Lokalizációs PAK, új UE4SS nélkül. Natív Windows, játékbeli működés és FPS még nem igazolt.</p>' +
+          (activeSub2Preview ? '<p>Az ellenőrzött R16.2 ZIP letölthető.</p>' : '<p>A teljes R16.2 ZIP elkészült; a GitHub feltöltés még szükséges. A jelenlegi HUB-letöltés változatlan.</p>'),
+          activeSub2Preview ? downloadActions() : '');
+        return;
+      }
       if (game === 'Dune: Awakening') {
         openModal(
           'Dune: Awakening – 1.6.0.0 (Blood and Ice)',
