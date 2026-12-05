@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "version": "2.0.34-r16.2-preview",
+  "file": "GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.2_SUBNAUTICA2_TAR_TREK_WINDOWS_LINUX.zip",
+  "url": "https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.2-preview/GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.2_SUBNAUTICA2_TAR_TREK_WINDOWS_LINUX.zip",
+  "sha256": "8b5d6070fe50c92a3b26d6f84a92ae67ad31d37b35bf989e402d444f8c09ec89",
+  "size": 194398882,
+  "windows_launcher": "GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe",
+  "linux_launcher": "GamesTech_HU_Professional_Hub_V2.0.34_Linux",
+  "notes": "R16.2 ELŐZETES • Windows/Linux • Subnautica 2 Tar Trek: 6 627/7 717 feldolgozott rekord • Dune 1.6 változatlan • játékbeli és natív Windows teszt nem igazolt.",
+  "published": true,
+  "game_compatibility": {
+    "dune_awakening": {
+      "latest_game_version": "1.6.0.0",
+      "update_name": "Blood and Ice",
+      "update_date": "2026-12-01",
+      "latest_verified_hu_version": null,
+      "status": "preview_unverified_gameplay",
+      "warning_hu": "Előzetes, nem teljes magyarítás. Natív Windows és játékbeli működés nincs igazolva.",
+      "tracker": "https://github.com/hutoczky/GamesTech-Professional-HU/issues/1",
+      "preview_version": "2.0.34-r16.2-preview",
+      "preview_mapped": 49671,
+      "preview_total": 55345,
+      "preview_unresolved": 5674,
+      "steam_buildid": "26983797",
+      "records": 55345,
+      "mapped": 49671,
+      "unresolved": 5674
+    },
+    "subnautica2": {
+      "latest_game_version": "Tar Trek Hotfix 1",
+      "steam_buildid": "26960618",
+      "preview_version": "2.0.34-r16.2-preview",
+      "status": "preview_unverified_gameplay",
+      "records": 7717,
+      "mapped": 6627,
+      "unresolved": 1090,
+      "warning_hu": "Előzetes, játékbeli és natív Windows teszt nem igazolt."
+    }
+  },
+  "preview": true
+}
