@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "version": "2.0.34-r14.4",
-  "file": "GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_V2.0.34_R14.4_WINDOWS_DELAYED_AUTODETECT_HARD_FIX_WINDOWS_LINUX.zip",
-  "url": "https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-v1.0.0/GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_V2.0.34_R14.4_WINDOWS_DELAYED_AUTODETECT_HARD_FIX_WINDOWS_LINUX.zip",
-  "sha256": "c7a8f36e4008606983a5dbceb4c4ba8e304e3daf79427e001469261584af289a",
-  "size": 183979097,
+  "version": "2.0.34-r16.2-preview",
+  "file": "GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.2_SUBNAUTICA2_TAR_TREK_WINDOWS_LINUX.zip",
+  "url": "https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.2-preview/GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.2_SUBNAUTICA2_TAR_TREK_WINDOWS_LINUX.zip",
+  "sha256": "8b5d6070fe50c92a3b26d6f84a92ae67ad31d37b35bf989e402d444f8c09ec89",
+  "size": 194398882,
   "windows_launcher": "GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe",
   "linux_launcher": "GamesTech_HU_Professional_Hub_V2.0.34_Linux",
-  "notes": "R14.4: Windows késleltetett automatikus felismerés hard fix, referenciahű GamesTech UI, Dune V1.5R2, Windows/Linux, Névjegybe épített egykattintásos frissítő.",
+  "notes": "R16.2 ELŐZETES • Windows/Linux • Subnautica 2 Tar Trek: 6 627/7 717 feldolgozott rekord • Dune 1.6 változatlan • játékbeli és natív Windows teszt nem igazolt.",
   "published": true,
   "game_compatibility": {
     "dune_awakening": {
@@ -15,23 +15,28 @@
       "update_name": "Blood and Ice",
       "update_date": "2026-12-01",
       "latest_verified_hu_version": null,
-      "status": "preview_ready_upload_pending",
-      "warning_hu": "A Dune 1.6 előzetes fordítása változatlanul megtalálható az R16.2 csomagban. A GitHub feltöltés még szükséges.",
+      "status": "preview_unverified_gameplay",
+      "warning_hu": "Előzetes, nem teljes magyarítás. Natív Windows és játékbeli működés nincs igazolva.",
       "tracker": "https://github.com/hutoczky/GamesTech-Professional-HU/issues/1",
       "preview_version": "2.0.34-r16.2-preview",
       "preview_mapped": 49671,
       "preview_total": 55345,
-      "preview_unresolved": 5674
+      "preview_unresolved": 5674,
+      "steam_buildid": "26983797",
+      "records": 55345,
+      "mapped": 49671,
+      "unresolved": 5674
     },
     "subnautica2": {
       "latest_game_version": "Tar Trek Hotfix 1",
       "steam_buildid": "26960618",
       "preview_version": "2.0.34-r16.2-preview",
-      "status": "preview_ready_upload_pending",
+      "status": "preview_unverified_gameplay",
       "records": 7717,
       "mapped": 6627,
       "unresolved": 1090,
-      "warning_hu": "Előzetes csomag; a ZIP GitHub feltöltése, natív Windows és játékbeli teszt még szükséges."
+      "warning_hu": "Előzetes, játékbeli és natív Windows teszt nem igazolt."
     }
-  }
+  },
+  "preview": true
 }
