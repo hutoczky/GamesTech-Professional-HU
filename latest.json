@@ -31,11 +31,11 @@
       "latest_game_version": "Tar Trek Hotfix 1",
       "steam_buildid": "26960618",
       "preview_version": "2.0.34-r16.2-preview",
-      "status": "preview_unverified_gameplay",
+      "status": "r162_load_failure_reported",
       "records": 7717,
       "mapped": 6627,
       "unresolved": 1090,
-      "warning_hu": "Előzetes, játékbeli és natív Windows teszt nem igazolt."
+      "warning_hu": "Az R16.2 fordítás betöltési hibáját jelezték; R16.3 kísérleti javítás készül közzétételre. Natív játékbeli teszt még nincs."
     }
   },
   "preview": true
