@@ -1,0 +1,125 @@
+name: Rebuild and publish GamesTech R16.3 IoStore test
+on:
+  push:
+    paths:
+      - .github/workflows/publish-r16-3-preview.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: gamestech-r163-publication
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  BASE_TAG: gamestech-hu-r16.2-preview
+  BASE_FILE: GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.2_SUBNAUTICA2_TAR_TREK_WINDOWS_LINUX.zip
+  TAG: gamestech-hu-r16.3-preview
+  FILE: GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.3_SUBNAUTICA2_IOSTORE_TEST_WINDOWS_LINUX.zip
+  SIZE: '194382257'
+  SHA: 7b4e32da27b28ec7c9a841b130f3c6f7c9521a11067f07821b9d38a18bcfb04a
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - name: Rebuild original R16.3 byte for byte
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$RUNNER_TEMP/r163"
+          cd "$RUNNER_TEMP/r163"
+          gh release download "$BASE_TAG" --repo "$GH_REPO" --pattern "$BASE_FILE"
+          python3 -c 'import sys,zlib; print(sys.version,zlib.ZLIB_RUNTIME_VERSION)'
+          python3 "$GITHUB_WORKSPACE/releases/r16.3/rebuild.py" "$BASE_FILE" "$GITHUB_WORKSPACE/releases/r16.3/delta.b64" "$FILE"
+          test "$(stat -c %s "$FILE")" = "$SIZE"
+          printf '%s  %s\n' "$SHA" "$FILE" | sha256sum -c -
+          unzip -tqq "$FILE"
+      - name: Upload exact ZIP and publish public prerelease
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/r163"
+          release_id(){ gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.tag_name == "gamestech-hu-r16.3-preview") | .id'; }
+          RID="$(release_id)"
+          if [[ -z "$RID" ]]; then
+            gh release create "$TAG" --repo "$GH_REPO" --target main --draft --prerelease --title 'GamesTech HU R16.3 – Subnautica 2 IoStore teszt – Windows/Linux' --notes "KÍSÉRLETI kiadás, Steam build 26960618. R16.2 betöltési hiba javítási próbája: meglévő magyar PAK és ugyanazon build global.utoc/global.ucas kiegészítők. 6627/7717 feldolgozott rekord, 1090 hátravan. A játékbeli betöltés, natív Windows, FPS és kooperatív működés nem igazolt. A játék indítása is meghiúsulhat; hiba esetén Visszaállítás. 14 játékprofil. ZIP SHA-256: $SHA."
+            RID="$(release_id)"
+          fi
+          [[ "$RID" =~ ^[0-9]+$ ]]
+          N="$(gh api "repos/$GH_REPO/releases/$RID" --jq '[.assets[] | select(.name == "GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.3_SUBNAUTICA2_IOSTORE_TEST_WINDOWS_LINUX.zip")] | length')"
+          if [[ "$N" == 0 ]]; then
+            gh release upload "$TAG" "$FILE" --repo "$GH_REPO"
+          fi
+          URL="https://github.com/$GH_REPO/releases/download/$TAG/$FILE"
+          gh api "repos/$GH_REPO/releases/$RID" > release.json
+          jq -e --arg file "$FILE" --arg sha "$SHA" --argjson size "$SIZE" '
+            ([.assets[] | select(.name == $file and .size == $size and .state == "uploaded" and (.digest == null or .digest == ("sha256:" + $sha)))] | length == 1)
+          ' release.json
+          DIGEST="$(jq -r --arg file "$FILE" '.assets[] | select(.name==$file) | .digest // ""' release.json)"
+          if [[ -z "$DIGEST" ]]; then
+            mkdir -p remote
+            gh release download "$TAG" --repo "$GH_REPO" --pattern "$FILE" --dir remote
+            printf '%s  %s\n' "$SHA" "remote/$FILE" | sha256sum -c -
+          fi
+          gh release edit "$TAG" --repo "$GH_REPO" --draft=false --prerelease --latest=false
+          gh api "repos/$GH_REPO/releases/tags/$TAG" > public.json
+          jq -e --arg url "$URL" --arg sha "$SHA" --argjson size "$SIZE" '
+            (.draft == false) and (.prerelease == true) and
+            ([.assets[] | select(.browser_download_url == $url and .size == $size and .state == "uploaded" and (.digest == null or .digest == ("sha256:" + $sha)))] | length == 1)
+          ' public.json
+      - name: Activate verified R16.3 website download
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          git pull --ff-only origin main
+          export ZIP="$RUNNER_TEMP/r163/$FILE"
+          export URL="https://github.com/$GH_REPO/releases/download/$TAG/$FILE"
+          python3 - <<'PY'
+          import json, os, re, zipfile
+          from pathlib import Path
+          with zipfile.ZipFile(os.environ["ZIP"]) as z:
+              def one(name):
+                  names=[n for n in z.namelist() if n.endswith("/"+name)]
+                  assert len(names)==1
+                  return json.loads(z.read(names[0]))
+              manifest=one("release_manifest.json")
+              qa=one("R16.3_QA_REPORT.json")
+              assert manifest["version"]=="2.0.34-r16.3-preview" and manifest["game_profiles"]==14
+              assert qa["steam_buildid"]=="26960618" and qa["native_gameplay_tested"] is False
+              assert all(x=="PASS" for x in qa["fixture_tests"].values())
+          p=Path("latest.json")
+          data=json.loads(p.read_text(encoding="utf-8"))
+          ver=data["version"]
+          m=re.fullmatch(r"2\.0\.34-r(\d+)\.(\d+)(?:-.*)?",ver)
+          if not m or tuple(map(int,m.groups()))>(16,3) or (tuple(map(int,m.groups()))==(16,3) and ver!=manifest["version"]):
+              raise SystemExit("Refusing to overwrite newer/equal stable version: "+ver)
+          data.update(version=manifest["version"],file=os.environ["FILE"],url=os.environ["URL"],sha256=os.environ["SHA"],size=int(os.environ["SIZE"]),published=True,preview=True,windows_launcher=manifest["windows_launcher"],linux_launcher=manifest["linux_launcher"],notes="R16.3 KÍSÉRLETI IoStore betöltési javítás • Windows/Linux • Subnautica 2 build 26960618 • játékbeli betöltés nem igazolt; indítási hiba esetén visszaállítás.")
+          data["game_compatibility"]["subnautica2"].update(preview_version=manifest["version"],status="experimental_iostore_unverified_gameplay",warning_hu="R16.2 betöltési hiba javítási próbája; a játék akár nem is indulhat. Hiba esetén Visszaállítás. 6627/7717 feldolgozva; natív Windows- és játékbeli teszt még nincs.")
+          data["game_compatibility"]["dune_awakening"]["preview_version"]=manifest["version"]
+          p.write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          p=Path("README.md")
+          lines=p.read_text(encoding="utf-8").splitlines()
+          found_link=found_hash=False
+          for i,line in enumerate(lines):
+              if line.startswith("- [GamesTech HU Professional Unified HUB "):
+                  lines[i]="- [GamesTech HU Professional Unified HUB R16.3 – IOSTORE TESZT]("+os.environ["URL"]+") — Windows/Linux, 14 játékprofil; kísérleti Subnautica 2 betöltési javítás."
+                  found_link=True
+              if re.match(r"^[a-f0-9]{64}  GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_",line):
+                  lines[i]=os.environ["SHA"]+"  "+os.environ["FILE"]
+                  found_hash=True
+          assert found_link and found_hash
+          p.write_text("\n".join(lines)+"\n",encoding="utf-8")
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add latest.json README.md
+          if ! git diff --cached --quiet; then
+            git commit -m 'release: activate exact verified R16.3 IoStore test'
+            git push origin HEAD:main
+          fi
+          gh workflow run pages.yml --repo "$GH_REPO" --ref main
+          echo "Verified public release: $URL"
