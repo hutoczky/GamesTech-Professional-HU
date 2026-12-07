@@ -43,16 +43,19 @@ jobs:
         run: |
           set -Eeuo pipefail
           cd "$RUNNER_TEMP/r163"
-          release_id(){ gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.tag_name == "gamestech-hu-r16.3-preview") | .id'; }
-          RID="$(release_id)"
-          if [[ -z "$RID" ]]; then
-            gh release create "$TAG" --repo "$GH_REPO" --target main --draft --prerelease --title 'GamesTech HU R16.3 – Subnautica 2 IoStore teszt – Windows/Linux' --notes "KÍSÉRLETI kiadás, Steam build 26960618. R16.2 betöltési hiba javítási próbája: meglévő magyar PAK és ugyanazon build global.utoc/global.ucas kiegészítők. 6627/7717 feldolgozott rekord, 1090 hátravan. A játékbeli betöltés, natív Windows, FPS és kooperatív működés nem igazolt. A játék indítása is meghiúsulhat; hiba esetén Visszaállítás. 14 játékprofil. ZIP SHA-256: $SHA."
-            RID="$(release_id)"
-          fi
-          [[ "$RID" =~ ^[0-9]+$ ]]
-          N="$(gh api "repos/$GH_REPO/releases/$RID" --jq '[.assets[] | select(.name == "GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.3_SUBNAUTICA2_IOSTORE_TEST_WINDOWS_LINUX.zip")] | length')"
+          RID=472841089
+          gh api "repos/$GH_REPO/releases/$RID" > release-before.json
+          jq -e --arg tag "$TAG" '.tag_name==$tag and .prerelease==true' release-before.json
+          N="$(jq -r --arg file "$FILE" '[.assets[] | select(.name==$file)] | length' release-before.json)"
           if [[ "$N" == 0 ]]; then
-            gh release upload "$TAG" "$FILE" --repo "$GH_REPO"
+            curl --fail-with-body --silent --show-error --retry 2 --retry-delay 2 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/zip" \
+              --data-binary "@$FILE" \
+              "https://uploads.github.com/repos/$GH_REPO/releases/$RID/assets?name=$FILE" \
+              > uploaded.json
+            jq -e --arg file "$FILE" --argjson size "$SIZE" '.name==$file and .size==$size and .state=="uploaded"' uploaded.json
           fi
           URL="https://github.com/$GH_REPO/releases/download/$TAG/$FILE"
           gh api "repos/$GH_REPO/releases/$RID" > release.json
@@ -65,7 +68,8 @@ jobs:
             gh release download "$TAG" --repo "$GH_REPO" --pattern "$FILE" --dir remote
             printf '%s  %s\n' "$SHA" "remote/$FILE" | sha256sum -c -
           fi
-          gh release edit "$TAG" --repo "$GH_REPO" --draft=false --prerelease --latest=false
+          gh api --method PATCH "repos/$GH_REPO/releases/$RID" -F draft=false -F prerelease=true -f make_latest=false > published.json
+          jq -e '.draft==false and .prerelease==true' published.json
           gh api "repos/$GH_REPO/releases/tags/$TAG" > public.json
           jq -e --arg url "$URL" --arg sha "$SHA" --argjson size "$SIZE" '
             (.draft == false) and (.prerelease == true) and
