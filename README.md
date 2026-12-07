@@ -24,7 +24,7 @@ Steam build: 26960618. 7 717 kulcsból 6 627 feldolgozva, 1 090 hátravan. 212 �
 
 A kiadások a repository **Releases** részében érhetők el:
 
-- [GamesTech HU Professional Unified HUB R16.2 – ELŐZETES](https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.2-preview/GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.2_SUBNAUTICA2_TAR_TREK_WINDOWS_LINUX.zip) — Windows/Linux, Subnautica 2 Tar Trek és Dune 1.6 (részleges fordítás)
+- [GamesTech HU Professional Unified HUB R16.3 – IOSTORE TESZT](https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.3-preview/GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.3_SUBNAUTICA2_IOSTORE_TEST_WINDOWS_LINUX.zip) — Windows/Linux, 14 játékprofil; kísérleti Subnautica 2 betöltési javítás.
 - GamesTech HU Modpack Installer v1.4.0 — Windows + Linux
 
 ## Integritás
@@ -32,6 +32,6 @@ A kiadások a repository **Releases** részében érhetők el:
 SHA-256:
 
 ```text
-8b5d6070fe50c92a3b26d6f84a92ae67ad31d37b35bf989e402d444f8c09ec89  GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.2_SUBNAUTICA2_TAR_TREK_WINDOWS_LINUX.zip
+7b4e32da27b28ec7c9a841b130f3c6f7c9521a11067f07821b9d38a18bcfb04a  GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.3_SUBNAUTICA2_IOSTORE_TEST_WINDOWS_LINUX.zip
 9a30ea005bd2be5725492874c112b37fd471356136f15aebcf2558be4b1ec9ec  GamesTech_HU_Modpack_Installer_v1.4.0_STABILITY_FIX_Windows_Linux.zip
 ```
