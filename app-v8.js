@@ -16,6 +16,7 @@
   let activeHubDescription = 'Windows + Linux • korábbi stabil GamesTech HUB letöltés';
   let activeDunePreview = false;
   let activeSub2Preview = false;
+  let activeSub2IoStore = false;
 
   async function updateHubLinkWhenPublished() {
     try {
@@ -46,9 +47,10 @@
 
       const previous = activeHubUrl;
       activeHubUrl = latest.url;
-      activeDunePreview = ['2.0.34-r16.1-preview','2.0.34-r16.2-preview'].includes(latest.version) && latest.preview === true;
-      activeSub2Preview = latest.version === '2.0.34-r16.2-preview' && latest.preview === true;
-      activeHubTitle = activeSub2Preview ? 'Professional Unified HUB R16.2 – ELŐZETES' : activeDunePreview ? 'Professional Unified HUB R16.1 – ELŐZETES' : (latest.version || '').includes('all-backends')
+      activeDunePreview = ['2.0.34-r16.1-preview','2.0.34-r16.2-preview','2.0.34-r16.3-preview'].includes(latest.version) && latest.preview === true;
+      activeSub2IoStore = latest.version === '2.0.34-r16.3-preview' && latest.preview === true;
+      activeSub2Preview = (latest.version === '2.0.34-r16.2-preview' && latest.preview === true) || activeSub2IoStore;
+      activeHubTitle = activeSub2IoStore ? 'Professional Unified HUB R16.3 – IOSTORE TESZT' : activeSub2Preview ? 'Professional Unified HUB R16.2 – ELŐZETES' : activeDunePreview ? 'Professional Unified HUB R16.1 – ELŐZETES' : (latest.version || '').includes('all-backends')
         ? 'Professional Unified HUB R14.4 – All Backends Fix'
         : 'Professional Unified HUB ' + (latest.version || '– aktuális kiadás');
       activeHubDescription = String(latest.notes || 'Windows + Linux • grafikus GamesTech fordító').slice(0, 240);
@@ -513,9 +515,12 @@
       const game = card.dataset.game;
       if (game === 'Subnautica 2') {
         openModal('Subnautica 2 – Tar Trek Hotfix 1',
-          '<p><strong>R16.2 – Steam build 26960618.</strong></p><p>7 717 kulcs, 6 627 feldolgozva (85,88%), 1 090 feldolgozatlan. Lokalizációs PAK, új UE4SS nélkül. Natív Windows, játékbeli működés és FPS még nem igazolt.</p>' +
-          (activeSub2Preview ? '<p>Az ellenőrzött R16.2 ZIP letölthető.</p>' : '<p>A teljes R16.2 ZIP elkészült; a GitHub feltöltés még szükséges. A jelenlegi HUB-letöltés változatlan.</p>'),
-          activeSub2Preview ? downloadActions() : '');
+          '<p><strong>Steam build 26960618 • 7 717 kulcs, 6 627 feldolgozva (85,88%), 1 090 feldolgozatlan.</strong></p>' +
+          (activeSub2IoStore
+            ? '<p><strong>R16.3 kísérleti IoStore betöltési javítás:</strong> PAK és ugyanazon build global.utoc/global.ucas kiegészítői. Játékbeli betöltés nincs igazolva, a játék indítása is meghiúsulhat. Hiba esetén használd a Visszaállítás funkciót.</p>'
+            : '<p>Az R16.2 esetében a magyarítás betöltési hibáját jelezték. Az R16.3 kísérleti javítás publikálásának ellenőrzése még szükséges.</p>') +
+          '<p>Az eredeti játékarchívumok nem módosulnak. A natív Windows-, FPS- és kooperatív teszt még nincs igazolva.</p>',
+          activeSub2IoStore ? downloadActions() : '');
         return;
       }
       if (game === 'Dune: Awakening') {
