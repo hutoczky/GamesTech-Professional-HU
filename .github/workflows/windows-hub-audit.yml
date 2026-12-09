@@ -1,0 +1,31 @@
+name: Windows native HUB audit
+on:
+  push:
+    paths:
+      - .github/workflows/windows-hub-audit.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Download exact existing public R16.3 package
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $file='GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.3_SUBNAUTICA2_IOSTORE_TEST_WINDOWS_LINUX.zip'
+          gh release download gamestech-hu-r16.3-preview --repo hutoczky/GamesTech-Professional-HU --pattern $file --dir $env:RUNNER_TEMP
+          if($LASTEXITCODE -ne 0){throw 'Download failed'}
+          $zip=Join-Path $env:RUNNER_TEMP $file
+          if((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7b4e32da27b28ec7c9a841b130f3c6f7c9521a11067f07821b9d38a18bcfb04a'){throw 'Hash mismatch'}
+          Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'hub-audit')
+      - name: Native Windows PowerShell 5.1, detector, worker and WinForms audit
+        shell: powershell
+        run: |
+          & powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File scripts/windows_hub_audit.ps1
+          exit $LASTEXITCODE
