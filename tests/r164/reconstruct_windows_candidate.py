@@ -17,6 +17,9 @@ for name,item in data.items():
     parts+=old[pos:]
     result=b"\xef\xbb\xbf"+"".join(parts).encode("utf-8")
     assert sha(result)==item["sha"],name
+    if name=="GamesTech_HU_Windows_UI.ps1":
+        result=result.replace(b"$script:duneIconNotice.SetBounds(405,524,165,26)",b"$script:duneIconNotice.SetBounds(402,524,190,26)\n  $script:duneNotice.SetBounds(410,365,560,94)")
+        assert sha(result)=="9839349ba1453639a9f6fad0f4f13fe8ffe5d61c8d0367bd389bd12891b7eec1", "final UI SHA mismatch"
     p.write_bytes(result)
     print("Exact source SHA PASS:",name)
 src=root/"beamng-go-src"
