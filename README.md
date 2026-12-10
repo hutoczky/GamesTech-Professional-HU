@@ -28,7 +28,7 @@ A teljes R16.6 HUB 15 játékprofilt tartalmaz. BeamNG: 6 399/30 810 magyarítot
 
 A kiadások a repository **Releases** részében érhetők el:
 
-- [GamesTech HU Professional Unified HUB R16.3 – IOSTORE TESZT](https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.3-preview/GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.3_SUBNAUTICA2_IOSTORE_TEST_WINDOWS_LINUX.zip) — Windows/Linux, 14 játékprofil; kísérleti Subnautica 2 betöltési javítás.
+- [GamesTech HU Professional Unified HUB R16.6 – ELŐZETES](https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.6-preview/GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.6_BEAMNG_HU_UPDATE_WINDOWS_LINUX.zip) — Windows/Linux, 15 játékprofil, BeamNG 6 399/30 810 magyarított rekord
 - GamesTech HU Modpack Installer v1.4.0 — Windows + Linux
 
 ## Integritás
@@ -36,6 +36,6 @@ A kiadások a repository **Releases** részében érhetők el:
 SHA-256:
 
 ```text
-7b4e32da27b28ec7c9a841b130f3c6f7c9521a11067f07821b9d38a18bcfb04a  GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.3_SUBNAUTICA2_IOSTORE_TEST_WINDOWS_LINUX.zip
+5f83639882508c4f01a67cc5f0511bf005628dc4da7aa6a6886ff62c17d41f9b  GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.6_BEAMNG_HU_UPDATE_WINDOWS_LINUX.zip
 9a30ea005bd2be5725492874c112b37fd471356136f15aebcf2558be4b1ec9ec  GamesTech_HU_Modpack_Installer_v1.4.0_STABILITY_FIX_Windows_Linux.zip
 ```

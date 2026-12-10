@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "version": "2.0.34-r16.3-preview",
-  "file": "GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.3_SUBNAUTICA2_IOSTORE_TEST_WINDOWS_LINUX.zip",
-  "url": "https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.3-preview/GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.3_SUBNAUTICA2_IOSTORE_TEST_WINDOWS_LINUX.zip",
-  "sha256": "7b4e32da27b28ec7c9a841b130f3c6f7c9521a11067f07821b9d38a18bcfb04a",
-  "size": 194382257,
+  "version": "2.0.34-r16.6-preview",
+  "file": "GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.6_BEAMNG_HU_UPDATE_WINDOWS_LINUX.zip",
+  "url": "https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.6-preview/GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.6_BEAMNG_HU_UPDATE_WINDOWS_LINUX.zip",
+  "sha256": "5f83639882508c4f01a67cc5f0511bf005628dc4da7aa6a6886ff62c17d41f9b",
+  "size": 195546085,
   "windows_launcher": "GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe",
   "linux_launcher": "GamesTech_HU_Professional_Hub_V2.0.34_Linux",
-  "notes": "R16.3 KÍSÉRLETI IoStore betöltési javítás • Windows/Linux • Subnautica 2 build 26960618 • játékbeli betöltés nem igazolt; indítási hiba esetén visszaállítás.",
+  "notes": "R16.6 ELŐZETES • Windows/Linux • 15 játék • BeamNG.drive 6 399/30 810 magyarított rekord, +2 703 • R16.6 natív Windows és játékbeli teszt nem igazolt.",
   "published": true,
   "game_compatibility": {
     "dune_awakening": {
@@ -18,7 +18,7 @@
       "status": "preview_unverified_gameplay",
       "warning_hu": "Előzetes, nem teljes magyarítás. Natív Windows és játékbeli működés nincs igazolva.",
       "tracker": "https://github.com/hutoczky/GamesTech-Professional-HU/issues/1",
-      "preview_version": "2.0.34-r16.3-preview",
+      "preview_version": "2.0.34-r16.6-preview",
       "preview_mapped": 49671,
       "preview_total": 55345,
       "preview_unresolved": 5674,
@@ -30,7 +30,7 @@
     "subnautica2": {
       "latest_game_version": "Tar Trek Hotfix 1",
       "steam_buildid": "26960618",
-      "preview_version": "2.0.34-r16.3-preview",
+      "preview_version": "2.0.34-r16.6-preview",
       "status": "experimental_iostore_unverified_gameplay",
       "records": 7717,
       "mapped": 6627,
@@ -39,13 +39,13 @@
     },
     "beamng_drive": {
       "preview_version": "2.0.34-r16.6-preview",
-      "status": "preview_ready_upload_pending",
+      "status": "preview_unverified_gameplay",
       "steam_buildid": "26758896",
       "records": 30810,
       "mapped": 6399,
       "unresolved": 24411,
       "added": 2703,
-      "warning_hu": "Részleges magyarítás (20,77%). A GitHub ZIP feltöltése, natív Windows- és játékbeli teszt még szükséges."
+      "warning_hu": "Részleges magyarítás (20,77%). Linux telepítési próba sikeres; R16.6 natív Windows és játékbeli betöltés nincs igazolva."
     }
   },
   "preview": true
