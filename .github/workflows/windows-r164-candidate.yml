@@ -1,0 +1,41 @@
+name: R16.4 candidate native Windows fixture audit
+on:
+  push:
+    paths:
+      - .github/workflows/windows-r164-candidate.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Download exact R16.3 base
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $file='GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.3_SUBNAUTICA2_IOSTORE_TEST_WINDOWS_LINUX.zip'
+          gh release download gamestech-hu-r16.3-preview --repo hutoczky/GamesTech-Professional-HU --pattern $file --dir $env:RUNNER_TEMP
+          if($LASTEXITCODE -ne 0){throw 'Download failed'}
+          $zip=Join-Path $env:RUNNER_TEMP $file
+          if((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7b4e32da27b28ec7c9a841b130f3c6f7c9521a11067f07821b9d38a18bcfb04a'){throw 'Hash mismatch'}
+          Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'hub-audit')
+      - name: Reconstruct exact candidate source and compile native test backend
+        shell: powershell
+        run: |
+          python tests/r164/reconstruct_windows_candidate.py
+          exit $LASTEXITCODE
+      - name: Test Windows PowerShell AST, 15 profile paths and WinForms construction
+        shell: powershell
+        run: |
+          & powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File (Join-Path $env:RUNNER_TEMP 'audit-r164.ps1')
+          exit $LASTEXITCODE
+      - name: Native BeamNG worker transaction and version drift fixture
+        shell: powershell
+        run: |
+          & powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File tests/r164/beamng_worker_fixture.ps1
+          exit $LASTEXITCODE
