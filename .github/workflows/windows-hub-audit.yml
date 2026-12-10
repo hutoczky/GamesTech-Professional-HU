@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - .github/workflows/windows-hub-audit.yml
+      - scripts/windows_hub_audit.ps1
   workflow_dispatch:
 permissions:
   contents: read
