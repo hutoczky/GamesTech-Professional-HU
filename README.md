@@ -20,6 +20,10 @@ A GamesTech R16.1 előzetes csomag elkészült a 26983797 Steam-buildhez. 55 345
 
 Steam build: 26960618. 7 717 kulcsból 6 627 feldolgozva, 1 090 hátravan. 212 új kézi magyarítás, az eredeti játékarchívumok nem módosulnak. Az R16.2 betöltési hibáját a felhasználó jelezte. Az R16.3 ugyanazon build PAK/UTOC/UCAS kompatibilitási próbája, a fordítási lefedettség változatlan. A játék indítása is meghiúsulhat; hiba esetén visszaállítás szükséges. A játékbeli és natív Windows teszt nem igazolt.
 
+## BeamNG.drive – R16.6 előzetes
+
+A teljes R16.6 HUB 15 játékprofilt tartalmaz. BeamNG: 6 399/30 810 magyarított rekord (20,77%), +2 703 új rekord, forrás Steam-build 26758896. A Linux telepítési, mappafelismerési, migrációs és visszaállítási próbák sikeresek. Az R16.6 natív Windows és játékbeli működése még nincs igazolva. A többi játékfordítás megmaradt. Az aktuális letöltés csak az új ZIP ellenőrzött publikálása után vált át.
+
 ## Letöltések
 
 A kiadások a repository **Releases** részében érhetők el:
