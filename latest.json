@@ -36,6 +36,16 @@
       "mapped": 6627,
       "unresolved": 1090,
       "warning_hu": "R16.2 betöltési hiba javítási próbája; a játék akár nem is indulhat. Hiba esetén Visszaállítás. 6627/7717 feldolgozva; natív Windows- és játékbeli teszt még nincs."
+    },
+    "beamng_drive": {
+      "preview_version": "2.0.34-r16.6-preview",
+      "status": "preview_ready_upload_pending",
+      "steam_buildid": "26758896",
+      "records": 30810,
+      "mapped": 6399,
+      "unresolved": 24411,
+      "added": 2703,
+      "warning_hu": "Részleges magyarítás (20,77%). A GitHub ZIP feltöltése, natív Windows- és játékbeli teszt még szükséges."
     }
   },
   "preview": true
