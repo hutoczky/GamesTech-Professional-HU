@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - .github/workflows/windows-r164-candidate.yml
+      - tests/r164/reconstruct_windows_candidate.py
   workflow_dispatch:
 permissions:
   contents: read
