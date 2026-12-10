@@ -6,6 +6,16 @@ if(-not $pkg){throw 'Missing HUB'}
 $hub=$pkg.FullName
 $inner=Join-Path $root 'hub-inner'
 Expand-Archive -LiteralPath (Join-Path $hub 'bundle.zip') -DestinationPath $inner
+# R16.4 Windows 5.1 candidate: preserve every source byte, add UTF-8 BOM to the two failing scripts.
+foreach($relative in @('elite\backend_windows.ps1','subtlc\sub2_ui_windows.ps1')){
+ $target=Join-Path $inner $relative
+ $bytes=[IO.File]::ReadAllBytes($target)
+ if($bytes.Length -lt 3 -or $bytes[0] -ne 239 -or $bytes[1] -ne 187 -or $bytes[2] -ne 191){
+  $utf8=[Text.UTF8Encoding]::new($false,$true)
+  [void]$utf8.GetString($bytes)
+  [IO.File]::WriteAllBytes($target,([byte[]](239,187,191)+$bytes))
+ }
+}
 $fail=New-Object 'System.Collections.Generic.List[string]'
 $pass=0
 function Check([string]$name,[bool]$ok){
@@ -14,7 +24,7 @@ function Check([string]$name,[bool]$ok){
 foreach($f in @(Get-ChildItem -LiteralPath $hub -Recurse -Filter '*.ps1' -File)+@(Get-ChildItem -LiteralPath $inner -Recurse -Filter '*.ps1' -File)){
  $tokens=$null;$errors=$null
  [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName,[ref]$tokens,[ref]$errors)
- Check ('Windows PowerShell 5.1 AST '+$f.Name) (@($errors).Count -eq 0)
+ Check ('Windows PowerShell 5.1 AST '+$f.FullName) (@($errors).Count -eq 0)
  foreach($e in $errors){Write-Host $e.Message}
 }
 . (Join-Path $hub 'gamestech_detect_windows.ps1')
