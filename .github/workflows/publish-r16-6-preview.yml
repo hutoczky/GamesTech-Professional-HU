@@ -1,0 +1,116 @@
+name: Verify and activate GamesTech R16.6 preview
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: gamestech-r166-publication
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  TAG: gamestech-hu-r16.6-preview
+  FILE: GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_R16.6_BEAMNG_HU_UPDATE_WINDOWS_LINUX.zip
+  SIZE: '195546085'
+  SHA: 5f83639882508c4f01a67cc5f0511bf005628dc4da7aa6a6886ff62c17d41f9b
+
+jobs:
+  activate:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && github.event.release.tag_name == 'gamestech-hu-r16.6-preview')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - name: Verify published release ZIP before changing metadata
+        run: |
+          set -euo pipefail
+          URL="https://github.com/$GH_REPO/releases/download/$TAG/$FILE"
+          gh api "repos/$GH_REPO/releases/tags/$TAG" > "$RUNNER_TEMP/r166.json"
+          jq -e --arg file "$FILE" --arg url "$URL" --arg sha "$SHA" --argjson size "$SIZE" '
+            (.draft == false) and (.prerelease == true) and
+            ([.assets[] | select(.name == $file and .size == $size and .state == "uploaded" and .browser_download_url == $url and (.digest == null or .digest == ("sha256:" + $sha)))] | length == 1)
+          ' "$RUNNER_TEMP/r166.json"
+          mkdir -p "$RUNNER_TEMP/r166"
+          gh release download "$TAG" --repo "$GH_REPO" --pattern "$FILE" --dir "$RUNNER_TEMP/r166"
+          ZIP="$RUNNER_TEMP/r166/$FILE"
+          test "$(stat -c %s "$ZIP")" = "$SIZE"
+          printf '%s  %s\n' "$SHA" "$ZIP" | sha256sum -c -
+          unzip -tqq "$ZIP"
+          export ZIP URL
+          python3 - <<'PY'
+          import json, os, re, zipfile, hashlib
+          from pathlib import Path
+          with zipfile.ZipFile(os.environ["ZIP"]) as z:
+              def one(name):
+                  files = [n for n in z.namelist() if n.endswith("/" + name)]
+                  if len(files) != 1:
+                      raise SystemExit("Missing or ambiguous " + name)
+                  return files[0]
+              manifest = json.loads(z.read(one("release_manifest.json")))
+              qa = json.loads(z.read(one("R16.6_QA_REPORT.json")))
+              dune = json.loads(z.read(one("R16.0_QA_REPORT.json")))
+              assert manifest["version"] == "2.0.34-r16.6-preview" and manifest["game_profiles"] == 15
+              assert qa["source_buildid"] == "26758896" and qa["game_profiles"] == 15
+              assert qa["translation"]["total"] == 30810 and qa["translation"]["changed"] == 6399 and qa["translation"]["untranslated"] == 24411
+              assert qa["linux_fixture_tests"]["pass_count"] == 16 and qa["windows_native"] == "NOT_TESTED"
+              assert qa["other_game_payloads"] == "BYTE_IDENTICAL" and qa["gui_assets_unchanged"] is True
+              assert dune["buildid"] == "26983797" and dune["entries"] == 55345 and dune["mapped"] == 49671
+              assert dune["status"] == "PREVIEW" and dune["structural_roundtrip"] == "PASS"
+              for key in ("windows_launcher", "linux_launcher"):
+                  one(manifest[key])
+              prefix = one("SHA256SUMS.txt").rsplit("/", 1)[0] + "/"
+              checks = z.read(one("SHA256SUMS.txt")).decode().splitlines()
+              assert len(checks) == 159
+              for line in checks:
+                  digest, name = line.split("  ", 1)
+                  assert hashlib.sha256(z.read(prefix + name)).hexdigest() == digest, name
+          path = Path("latest.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          version = data.get("version", "")
+          m = re.fullmatch(r"2\.0\.34-r(\d+)\.(\d+)(?:-.*)?", version)
+          if not m or tuple(map(int,m.groups())) > (16,6) or (tuple(map(int,m.groups())) == (16,6) and version != manifest["version"]):
+              raise SystemExit("Refusing to overwrite an equal stable, newer or unrecognized release: " + version)
+          data.update(version=manifest["version"], file=os.environ["FILE"], url=os.environ["URL"],
+                      sha256=os.environ["SHA"], size=int(os.environ["SIZE"]), published=True, preview=True,
+                      windows_launcher=manifest["windows_launcher"], linux_launcher=manifest["linux_launcher"],
+                      notes="R16.6 ELŐZETES • Windows/Linux • 15 játék • BeamNG.drive 6 399/30 810 magyarított rekord, +2 703 • R16.6 natív Windows és játékbeli teszt nem igazolt.")
+          dc = data.setdefault("game_compatibility", {}).setdefault("dune_awakening", {})
+          assert dc["records"] == 55345 and dc["mapped"] == 49671
+          for key in ("dune_awakening","subnautica2"):
+              data["game_compatibility"][key]["preview_version"] = manifest["version"]
+          bc = data["game_compatibility"].setdefault("beamng_drive", {})
+          bc.update(preview_version=manifest["version"],status="preview_unverified_gameplay",steam_buildid="26758896",records=30810,mapped=6399,unresolved=24411,added=2703,warning_hu="Részleges magyarítás (20,77%). Linux telepítési próba sikeres; R16.6 natív Windows és játékbeli betöltés nincs igazolva.")
+          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          path = Path("README.md")
+          lines = path.read_text(encoding="utf-8").splitlines()
+          found_link = found_hash = False
+          for i, line in enumerate(lines):
+              if line.startswith("- [GamesTech HU Professional Unified HUB "):
+                  lines[i] = "- [GamesTech HU Professional Unified HUB R16.6 – ELŐZETES](" + os.environ["URL"] + ") — Windows/Linux, 15 játékprofil, BeamNG 6 399/30 810 magyarított rekord"
+                  found_link = True
+              if re.match(r"^[a-f0-9]{64}  GamesTech_HU_PROFESSIONAL_UNIFIED_HUB_", line):
+                  lines[i] = os.environ["SHA"] + "  " + os.environ["FILE"]
+                  found_hash = True
+          if not (found_link and found_hash):
+              raise SystemExit("README format mismatch")
+          path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+      - name: Publish verified download pointer and dispatch Pages update
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add latest.json README.md
+          if ! git diff --cached --quiet; then
+            git commit -m 'release: activate verified R16.6 preview'
+            git push origin HEAD:main
+          fi
+          gh workflow run pages.yml --repo "$GH_REPO" --ref main
+          echo 'Verified release metadata published; Pages workflow dispatched.'
