@@ -17,6 +17,7 @@
   let activeDunePreview = false;
   let activeSub2Preview = false;
   let activeSub2IoStore = false;
+  let activeBeamNGPreview = false;
 
   async function updateHubLinkWhenPublished() {
     try {
@@ -47,10 +48,11 @@
 
       const previous = activeHubUrl;
       activeHubUrl = latest.url;
-      activeDunePreview = ['2.0.34-r16.1-preview','2.0.34-r16.2-preview','2.0.34-r16.3-preview'].includes(latest.version) && latest.preview === true;
-      activeSub2IoStore = latest.version === '2.0.34-r16.3-preview' && latest.preview === true;
+      activeDunePreview = ['2.0.34-r16.1-preview','2.0.34-r16.2-preview','2.0.34-r16.3-preview','2.0.34-r16.6-preview'].includes(latest.version) && latest.preview === true;
+      activeBeamNGPreview = latest.version === '2.0.34-r16.6-preview' && latest.preview === true;
+      activeSub2IoStore = ['2.0.34-r16.3-preview','2.0.34-r16.6-preview'].includes(latest.version) && latest.preview === true;
       activeSub2Preview = (latest.version === '2.0.34-r16.2-preview' && latest.preview === true) || activeSub2IoStore;
-      activeHubTitle = activeSub2IoStore ? 'Professional Unified HUB R16.3 – IOSTORE TESZT' : activeSub2Preview ? 'Professional Unified HUB R16.2 – ELŐZETES' : activeDunePreview ? 'Professional Unified HUB R16.1 – ELŐZETES' : (latest.version || '').includes('all-backends')
+      activeHubTitle = activeBeamNGPreview ? 'Professional Unified HUB R16.6 – BEAMNG ELŐZETES' : activeSub2IoStore ? 'Professional Unified HUB R16.3 – IOSTORE TESZT' : activeSub2Preview ? 'Professional Unified HUB R16.2 – ELŐZETES' : activeDunePreview ? 'Professional Unified HUB R16.1 – ELŐZETES' : (latest.version || '').includes('all-backends')
         ? 'Professional Unified HUB R14.4 – All Backends Fix'
         : 'Professional Unified HUB ' + (latest.version || '– aktuális kiadás');
       activeHubDescription = String(latest.notes || 'Windows + Linux • grafikus GamesTech fordító').slice(0, 240);
@@ -216,6 +218,7 @@
       '<p>A legújabb GamesTech fordító és telepítő csomagok innen közvetlenül letölthetők.</p>' +
       '<div class="download-grid">' +
         '<div class="download-item"><b data-hub-download-title>' + escapeHtml(activeHubTitle) + '</b><small data-hub-download-description>' + escapeHtml(activeHubDescription) + '</small></div>' +
+        '<div class="download-item"><b>BeamNG.drive – R16.6</b><small>' + (activeBeamNGPreview ? '15 játékprofil • 6 399/30 810 magyar rekord (20,77%) • +2 703 új' : 'Az R16.6 csomag elkészült; a nyilvános ZIP ellenőrzése még szükséges.') + '</small></div>' +
         '<div class="download-item"><b>Modpack Installer v1.4.0</b><small>Windows + Linux • stabilitási javítás</small></div>' +
       '</div>' +
       '<div class="rules-notice"><span>A letöltéssel elfogadod a GamesTech terjesztési szabályait.</span>' +
@@ -507,12 +510,16 @@
     '<p>A teljes játékbeli magyarítás és a Windows natív fagyásmentesség még nem igazolt.</p>' +
     (activeDunePreview
       ? '<p>Az ellenőrzött új HUB ZIP letölthető.</p>'
-      : '<p>Az R16.2 csomag elkészült, a GitHub feltöltés még szükséges. A jelenlegi HUB-letöltés változatlan.</p>') +
+      : '<p>A frissített csomag nyilvános ZIP-jének ellenőrzése még szükséges. A jelenlegi HUB-letöltés változatlan.</p>') +
     '<p><a href="https://github.com/hutoczky/GamesTech-Professional-HU/issues/1" target="_blank" rel="noopener noreferrer">Fejlesztési állapot</a></p>';
 
   document.querySelectorAll('[data-game]').forEach(card => {
     card.addEventListener('click', () => {
       const game = card.dataset.game;
+      if (game === 'BeamNG.drive') {
+        openModal('BeamNG.drive – R16.6', '<p><strong>6 399 / 30 810 magyarított rekord (20,77%).</strong> +2 703 új rekord; Proton és natív Linux mappafelismerés; az eredeti játékfájlok megmaradnak. Részleges fordítás; natív Windows és játékbeli teszt még nincs igazolva.</p>' + (activeBeamNGPreview ? '<p>Az ellenőrzött R16.6 ZIP letölthető.</p>' : '<p>A nyilvános R16.6 ZIP feltöltése még szükséges.</p>'), activeBeamNGPreview ? downloadActions() : '');
+        return;
+      }
       if (game === 'Subnautica 2') {
         openModal('Subnautica 2 – Tar Trek Hotfix 1',
           '<p><strong>Steam build 26960618 • 7 717 kulcs, 6 627 feldolgozva (85,88%), 1 090 feldolgozatlan.</strong></p>' +
@@ -611,7 +618,7 @@
         if (e.key !== 'Enter') return;
         const q = input.value.trim().toLowerCase();
         if (!q) return;
-        const games = ['Dune: Awakening','Starfield','Helldivers II','S.T.A.L.K.E.R. 2','The Last of Us Part I'];
+        const games = ['Dune: Awakening','Starfield','Subnautica 2','BeamNG.drive','Helldivers II','S.T.A.L.K.E.R. 2','The Last of Us Part I'];
         const hit = games.find(g => g.toLowerCase().includes(q));
         showToast(hit ? 'Találat: ' + hit : 'Nincs találat: ' + input.value.trim());
       });
