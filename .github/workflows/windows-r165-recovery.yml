@@ -1,0 +1,19 @@
+name: R16.5 BeamNG native recovery fixture
+on:
+  push:
+    paths:
+      - .github/workflows/windows-r165-recovery.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Native Windows recovery test (synthetic translation records)
+        shell: powershell
+        run: |
+          python tests/r165/native_recovery_test.py
+          exit $LASTEXITCODE
