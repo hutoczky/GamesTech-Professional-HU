@@ -512,8 +512,8 @@
   });
 
   const dunePreviewBody = () =>
-    '<p><strong>Dune: Awakening 1.6.0.0 – előzetes magyarítás.</strong></p>' +
-    '<p>55 345 kulcsból 49 671 feldolgozva (89,75%); 5 674 még feldolgozandó. Automatikus keresés javítva, Linux útvonaltesztek: 104/104. Steam build: 26983797.</p>' +
+    (activeBeamNG1692 ? '<p><strong>Dune: Awakening 1.6.05.0 – előzetes magyarítás.</strong></p>' : '<p><strong>Dune: Awakening 1.6.0.0 – előzetes magyarítás.</strong></p>') +
+    (activeBeamNG1692 ? '<p>Steam build: 27415414. A magyarítás a Windows/Linux R16.9.2 HUB-csomag része; eltérő buildre nem települ.</p>' : '<p>A korábbi előzetes csomag Steam buildje: 26983797.</p>') +
     '<p>A teljes játékbeli magyarítás és a Windows natív fagyásmentesség még nem igazolt.</p>' +
     (activeDunePreview
       ? '<p>Az ellenőrzött új HUB ZIP letölthető.</p>'
@@ -543,7 +543,7 @@
       }
       if (game === 'Dune: Awakening') {
         openModal(
-          'Dune: Awakening – 1.6.0.0 (Blood and Ice)',
+          activeBeamNG1692 ? 'Dune: Awakening – 1.6.05.0' : 'Dune: Awakening – 1.6.0.0 (Blood and Ice)',
           dunePreviewBody(),
           activeDunePreview ? downloadActions() : ''
         );
@@ -607,7 +607,7 @@
     previous: () => showToast('Előző galériakép'),
     next: () => showToast('Következő galériakép'),
     'news-dune': () => openModal(
-      'Dune: Awakening – Blood and Ice (1.6.0.0)',
+      activeBeamNG1692 ? 'Dune: Awakening – 1.6.05.0' : 'Dune: Awakening – Blood and Ice (1.6.0.0)',
       dunePreviewBody(),
       activeDunePreview ? downloadActions() : ''
     ),
