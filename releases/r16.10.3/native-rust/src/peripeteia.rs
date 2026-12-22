@@ -37,7 +37,7 @@ fn safe_rel(s:&str)->Result<String>{
     if s.starts_with('/')||s.contains('\\')||s.contains("//")||s.contains(':')||s.is_empty(){bail!("Nem biztonságos Peripeteia fájlútvonal")}
     for c in s.split('/'){if c.is_empty()||c=="."||c==".."||c.ends_with('.')||c.ends_with(' ')||c.chars().any(|v|v.is_control()||matches!(v,'<'|'>'|'?'|'*'|'|'|'"')){bail!("Nem biztonságos Peripeteia fájlútvonal")}}
     // No original game file, executable, asset archive or arbitrary target may be installed.
-    if !s.starts_with("BepInEx/")&&!["winhttp.dll","doorstop_config.ini",".doorstop_version","changelog.txt","README.md","LICENSE","LICENSE.txt","doorstop_version","run_bepinex.sh",LAUNCH].contains(&s){bail!("Nem engedélyezett Peripeteia telepítési cél: {s}")}
+    if !s.starts_with("BepInEx/")&&!s.starts_with("dotnet/")&&!["winhttp.dll","doorstop_config.ini",".doorstop_version","changelog.txt","README.md","LICENSE","LICENSE.txt","doorstop_version","run_bepinex.sh",LAUNCH].contains(&s){bail!("Nem engedélyezett Peripeteia telepítési cél: {s}")}
     Ok(s.into())
 }
 fn fetch(url:&str,digest:&str,out:&Path)->Result<()> {
@@ -99,14 +99,27 @@ fn current(p:&Path)->Result<Option<String>>{Ok(if p.exists(){Some(f::sha_file(p)
 fn targets(g:&Path,paths:&BTreeSet<String>,state_file:&Path)->Result<Vec<PathBuf>>{
     let mut p=paths.iter().map(|s|f::checked_path(g,Path::new(&safe_rel(s)?))).collect::<Result<Vec<_>>>()?;p.push(state_file.to_owned());Ok(p)
 }
-fn index(st:&Path)->Result<BTreeMap<String,bool>>{
-    let old=st.join("managed.tsv");f::reject_links(&old)?;let mut m=BTreeMap::new();
+fn index_named(st:&Path,name:&str)->Result<BTreeMap<String,bool>>{
+    let old=st.join(name);f::reject_links(&old)?;let mut m=BTreeMap::new();
     if old.exists(){for line in f::read_text(&old)?.lines(){let(k,v)=line.split_once('\t').context("Sérült Peripeteia mentési index")?;let k=safe_rel(&k.replace('\\',"/"))?;let v=match v{"0"=>false,"1"=>true,_=>bail!("Sérült Peripeteia mentési index")};if m.insert(k,v).is_some(){bail!("Ismételt Peripeteia mentési útvonal")}}}
     Ok(m)
 }
+fn index(st:&Path)->Result<BTreeMap<String,bool>>{index_named(st,"managed.tsv")}
 fn backup(st:&Path,rel:&str,existed:bool)->Result<Option<Vec<u8>>>{
     let p=f::checked_path(&st.join("Backup"),Path::new(rel))?;
     if existed{Ok(Some(f::snapshot(&p)?.context("Hiányzó eredeti Peripeteia mentés")?))}else{Ok(None)}
+}
+fn retire_restored_backup(st:&Path,g:&Path)->Result<()>{
+    let old=index_named(st,"managed-restored.tsv")?;let backup_root=st.join("Backup");
+    if old.is_empty()||!backup_root.exists(){return Ok(())}
+    f::reject_links(&backup_root)?;
+    // A previous restore's originals must still match the game; otherwise retain everything.
+    for(rel,existed)in &old{let p=f::checked_path(g,Path::new(rel))?;let expected=backup(st,rel,*existed)?.as_ref().map(|b|f::sha_bytes(b));if current(&p)?!=expected{bail!("A korábbi visszaállítás óta módosult Peripeteia fájl: {rel}. Mentés megőrizve.")}}
+    let history=st.join("RestoredBackups");f::reject_links(&history)?;fs::create_dir_all(&history)?;
+    let dir=tempfile::Builder::new().prefix("retained-").tempdir_in(&history)?.keep();
+    f::atomic_write(&dir.join("managed-restored.tsv"),&fs::read(st.join("managed-restored.tsv"))?)?;
+    fs::rename(&backup_root,dir.join("Backup"))?;
+    f::remove_file_safe(&st.join("managed-restored.tsv"))?;Ok(())
 }
 fn run_inner(action:&str,g:&Path,c:&Path,st:&Path)->Result<()>{
     let _lock=f::state_lock(st)?;let state=st.join("native-installed.json");let txpaths=st.join("native-transaction-paths.json");
@@ -123,6 +136,7 @@ fn run_inner(action:&str,g:&Path,c:&Path,st:&Path)->Result<()>{
     if action=="install"{
         let p=plan(g,c)?;
         // Keep legacy original backup index; append new originals atomically before mutation.
+        if old.is_empty(){retire_restored_backup(st,g)?;}
         let mut managed=old;
         for rel in p.keys(){
             if !managed.contains_key(rel){
@@ -157,6 +171,10 @@ fn run_inner(action:&str,g:&Path,c:&Path,st:&Path)->Result<()>{
 }
 pub fn run(action:&str,game:PathBuf,component:PathBuf)->Result<()>{
     let g=fs::canonicalize(game)?;let c=fs::canonicalize(component)?;
+    if !matches!(action,"diagnostics"|"diag"){
+        #[cfg(windows)] {let o=std::process::Command::new("tasklist").args(["/FI","IMAGENAME eq Peripeteia.exe","/NH"]).output()?;if !o.status.success(){bail!("A játék futása nem ellenőrizhető")}if String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains("peripeteia.exe"){bail!("A Peripeteia fut; zárd be a művelet előtt.")}}
+        #[cfg(unix)] {for e in fs::read_dir("/proc")?{let e=e?;let n=e.file_name();let n=n.to_string_lossy();if !n.bytes().all(|c|c.is_ascii_digit())||n==std::process::id().to_string(){continue}if let Ok(v)=fs::read(e.path().join("cmdline")){if String::from_utf8_lossy(&v).split('\0').any(|a|Path::new(a).file_name().is_some_and(|x|x.to_string_lossy().eq_ignore_ascii_case("Peripeteia.exe"))){bail!("A Peripeteia fut; zárd be a művelet előtt.")}}}}
+    }
     if !g.join("Peripeteia.exe").is_file()||!g.join("Peripeteia_Data").is_dir(){bail!("Nem érvényes Peripeteia mappa")}
     f::reject_links(&g.join("Peripeteia_Data"))?;
     let id=f::path_string(&g)?.to_lowercase();
@@ -164,6 +182,22 @@ pub fn run(action:&str,game:PathBuf,component:PathBuf)->Result<()>{
 }
 #[cfg(test)]mod tests{
     use super::*;
-    #[test]fn archive_guard(){for p in ["../bad","BepInEx/../game","C:/other","Peripeteia.exe","BepInEx\\x","BepInEx/./x"]{assert!(safe_rel(p).is_err(),"{p}")}assert!(safe_rel(PLUGIN).is_ok())}
+    #[test]fn exact_upstream_dependencies_install_restore_reinstall(){
+        let Some(c)=std::env::var_os("GT_NATIVE_FIXTURE_PERIPETEIA")else{return};
+        if std::env::var_os("GT_BEPINEX_ZIP").is_none(){return}
+        let c=PathBuf::from(c);let t=tempfile::tempdir().unwrap();let g=t.path().join("game");let st=t.path().join("state");
+        fs::create_dir_all(g.join("Peripeteia_Data")).unwrap();fs::write(g.join("Peripeteia.exe"),b"synthetic-original-executable").unwrap();
+        fs::create_dir_all(g.join("BepInEx/config")).unwrap();fs::write(g.join(CONFIG),b"original-user-config").unwrap();
+        run_inner("install",&g,&c,&st).unwrap();
+        assert!(g.join("dotnet/coreclr.dll").is_file());assert!(g.join(PLUGIN).is_file());assert!(g.join(BRUTE).is_file());
+        assert_eq!(f::sha_file(&g.join(STATIC)).unwrap(),"1c22d4e0ec8e510861f61f3c775d9c1ab51f6e44e91b9c4f49a6b01d3138a51b");
+        assert_eq!(fs::read(g.join("Peripeteia.exe")).unwrap(),b"synthetic-original-executable");
+        run_inner("restore",&g,&c,&st).unwrap();for n in [STATIC,PLUGIN,BRUTE,"dotnet/coreclr.dll","winhttp.dll"]{assert!(!g.join(n).exists(),"{n}")}
+        assert_eq!(fs::read(g.join(CONFIG)).unwrap(),b"original-user-config");
+        run_inner("install",&g,&c,&st).unwrap();run_inner("restore",&g,&c,&st).unwrap();
+        assert_eq!(fs::read(g.join(CONFIG)).unwrap(),b"original-user-config");assert!(st.join("RestoredBackups").is_dir());
+        assert_eq!(fs::read(g.join("Peripeteia.exe")).unwrap(),b"synthetic-original-executable");
+    }
+    #[test]fn archive_guard(){for p in ["../bad","BepInEx/../game","C:/other","Peripeteia.exe","BepInEx\\x","BepInEx/./x"]{assert!(safe_rel(p).is_err(),"{p}")}assert!(safe_rel(PLUGIN).is_ok());assert!(safe_rel("dotnet/coreclr.dll").is_ok())}
     #[test]fn legacy_index_and_original_restore(){let t=tempfile::tempdir().unwrap();let st=t.path().join("state");fs::create_dir_all(st.join("Backup/BepInEx/config")).unwrap();fs::write(st.join("managed.tsv"),"BepInEx\\config\\a.ini\t1\nwinhttp.dll\t0\n").unwrap();fs::write(st.join("Backup/BepInEx/config/a.ini"),b"original").unwrap();let m=index(&st).unwrap();assert_eq!(backup(&st,"BepInEx/config/a.ini",m["BepInEx/config/a.ini"]).unwrap(),Some(b"original".to_vec()));assert_eq!(backup(&st,"winhttp.dll",m["winhttp.dll"]).unwrap(),None)}
 }

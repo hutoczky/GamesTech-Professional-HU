@@ -69,13 +69,17 @@ fn rebuild(src:&Path,out:&Path,p:&Parsed,new:&[u8])->Result<()>{
     let mut raw=number32(NAME.len()as u32,p.be).to_vec();raw.extend_from_slice(NAME);raw.resize((raw.len()+3)/4*4,0);raw.extend_from_slice(&number32(new.len().try_into()?,p.be));raw.extend_from_slice(new);raw.resize((raw.len()+3)/4*4,0);raw.extend_from_slice(&p.tail);
     let span=p.objects.iter().filter(|o|o.offset>p.target.offset).map(|o|o.offset-p.target.offset).min().unwrap_or(p.len-p.offset-p.target.offset);
     if span<p.target.size as u64{bail!("Átfedő Planet Crafter célobjektum")}
-    let new_span=((raw.len()+7)/8*8)as u64;let delta=new_span as i64-span as i64;let mut meta=p.metadata.clone();
+    // Preserve all bytes outside the target object, including nonzero inter-object padding.
+    let gap=span-p.target.size as u64;let growth=raw.len() as i64-p.target.size as i64;
+    let align=(8-growth.rem_euclid(8)).rem_euclid(8) as u64;
+    let new_span=(raw.len()as u64).checked_add(gap).and_then(|v|v.checked_add(align)).context("Unity span túlcsordulás")?;
+    let delta=i64::try_from(new_span)?.checked_sub(i64::try_from(span)?).context("Unity delta túlcsordulás")?;let mut meta=p.metadata.clone();
     patch_num(&mut meta,p.target.slot+16,&number32(raw.len().try_into()?,p.be))?;
     for o in &p.objects{if o.offset>p.target.offset{let v=o.offset.checked_add_signed(delta).context("Unity object offset túlcsordulás")?;patch_num(&mut meta,o.slot+8,&number64(v,p.be))?}}
     let len=p.len.checked_add_signed(delta).context("Unity file size túlcsordulás")?;patch_num(&mut meta,24,&len.to_be_bytes())?;
     let mut r=BufReader::new(File::open(src)?);let mut w=fs::OpenOptions::new().create_new(true).write(true).open(out)?;
-    w.write_all(&meta)?;r.seek(SeekFrom::Start(p.offset))?;copy_count(&mut r,&mut w,p.target.offset)?;w.write_all(&raw)?;w.write_all(&vec![0;new_span as usize-raw.len()])?;
-    let end=p.offset+p.target.offset+span;r.seek(SeekFrom::Start(end))?;copy_count(&mut r,&mut w,p.len-end)?;w.sync_all()?;drop(w);
+    w.write_all(&meta)?;r.seek(SeekFrom::Start(p.offset))?;copy_count(&mut r,&mut w,p.target.offset)?;w.write_all(&raw)?;w.write_all(&vec![0;align as usize])?;
+    let after_object=p.offset+p.target.offset+p.target.size as u64;r.seek(SeekFrom::Start(after_object))?;copy_count(&mut r,&mut w,p.len-after_object)?;w.sync_all()?;drop(w);
     let q=parse(out)?;if q.script!=new||q.target.id!=p.target.id||q.objects.len()!=p.objects.len()||q.tail!=p.tail{bail!("Planet Crafter natív TextAsset visszaolvasás sikertelen")};Ok(())
 }
 pub fn locate(game:PathBuf)->Result<PathBuf>{
@@ -124,4 +128,15 @@ fn operate(action:&str,a:&Path,c:&Path,st:&Path,check:bool)->Result<()>{
 pub fn run(action:&str,game:PathBuf,component:PathBuf)->Result<()>{
     let a=locate(game)?;let c=fs::canonicalize(component)?;let home=PathBuf::from(std::env::var_os(if cfg!(windows){"USERPROFILE"}else{"HOME"}).context("Hiányzó home")?);let st=home.join(".local/state/GamesTech/PlanetCrafterHU-27444506");operate(action,&a,&c,&st,true)
 }
-#[cfg(test)]mod tests{use super::*;#[test]fn exact_bundled_reference(){let Some(c)=std::env::var_os("GT_NATIVE_FIXTURE_PLANET")else{return};let b=reference(&PathBuf::from(c)).unwrap();let(_,r,e)=rows(&b).unwrap();assert_eq!(r.iter().find(|x|&x[0]=="LANGUAGE").unwrap().get(e),Some("Magyar"));assert_eq!(f::sha_bytes(&b),HU);}}
+#[cfg(test)]mod tests{use super::*;#[test]fn serialized_textasset_nonlanguage_bytes_preserved(){
+    let t=tempfile::tempdir().unwrap();let src=t.path().join("resources.assets");let out=t.path().join("new.assets");
+    let mut a=number32(NAME.len()as u32,false).to_vec();a.extend_from_slice(NAME);a.resize((a.len()+3)/4*4,0);a.extend_from_slice(&number32(3,false));a.extend_from_slice(b"old");a.resize((a.len()+3)/4*4,0);a.extend_from_slice(b"TAIL");
+    let gap=b"NONZERO!";let offset2=(a.len()+gap.len()) as u64;let other=b"untouched-data";let trailer=b"UNPARSED-TRAILER";
+    let offset=256u64;let len=offset+offset2+other.len()as u64+trailer.len()as u64;
+    let mut m=vec![0u8;48];m[8..12].copy_from_slice(&22u32.to_be_bytes());m[24..32].copy_from_slice(&len.to_be_bytes());m[32..40].copy_from_slice(&offset.to_be_bytes());
+    m.extend_from_slice(b"2022.3.0f1\0");m.extend_from_slice(&0u32.to_le_bytes());m.push(0);m.extend_from_slice(&2u32.to_le_bytes());for cl in [49u32,1u32]{m.extend_from_slice(&cl.to_le_bytes());m.extend_from_slice(&[0;19]);}m.extend_from_slice(&2u32.to_le_bytes());
+    for (id,rel,size,typ) in [(1u64,0u64,a.len()as u32,0u32),(2u64,offset2,other.len()as u32,1u32)]{m.resize((m.len()+3)/4*4,0);m.extend_from_slice(&id.to_le_bytes());m.extend_from_slice(&rel.to_le_bytes());m.extend_from_slice(&size.to_le_bytes());m.extend_from_slice(&typ.to_le_bytes());}
+    m.resize(offset as usize,0);m.extend_from_slice(&a);m.extend_from_slice(gap);m.extend_from_slice(other);m.extend_from_slice(trailer);fs::write(&src,&m).unwrap();
+    let p=parse(&src).unwrap();assert_eq!(p.script,b"old");rebuild(&src,&out,&p,"Árvíztűrő tükörfúrógép".as_bytes()).unwrap();
+    let q=parse(&out).unwrap();assert_eq!(q.script,"Árvíztűrő tükörfúrógép".as_bytes());assert_eq!(q.tail,b"TAIL");let bytes=fs::read(out).unwrap();let at=(q.offset+q.objects.iter().find(|o|o.id==2).unwrap().offset)as usize;assert_eq!(&bytes[at-gap.len()..at],gap);assert_eq!(&bytes[at..at+other.len()],other);assert_eq!(&bytes[at+other.len()..],trailer);
+}#[test]fn exact_bundled_reference(){let Some(c)=std::env::var_os("GT_NATIVE_FIXTURE_PLANET")else{return};let b=reference(&PathBuf::from(c)).unwrap();let(_,r,e)=rows(&b).unwrap();assert_eq!(r.iter().find(|x|&x[0]=="LANGUAGE").unwrap().get(e),Some("Magyar"));assert_eq!(f::sha_bytes(&b),HU);}}

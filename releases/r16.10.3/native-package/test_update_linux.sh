@@ -20,3 +20,13 @@ grep -q 'frissítés tiltva' "$log"
 kill -0 "$pid"
 xprop -id "$wid" GAMESTECH_UI_STATUS | grep -q 'Friss'
 echo 'PASS: actual Linux GUI paint health token, real Frissítés button, no config/key -> fail-closed, UI remains alive'
+
+kill "$pid"; wait "$pid" || true
+rm -f "$GAMESTECH_UPDATE_HEALTH_PATH"
+"$GT_HUB_ROOT/KULON_TELEPITO/PlanetCrafter/START_LINUX.sh" &
+pid=$!
+for i in {1..100}; do test -f "$GAMESTECH_UPDATE_HEALTH_PATH" && break; sleep .1; done
+test "$(cat "$GAMESTECH_UPDATE_HEALTH_PATH")" = "$(printf '%s\n%d' "$GAMESTECH_UPDATE_HEALTH_TOKEN" "$pid")"
+wid="$(xdotool search --pid "$pid" --name 'The Planet Crafter' | head -1)"
+test -n "$wid"; kill -0 "$pid"
+echo 'PASS: standalone Planet Crafter native graphical package launcher and health token'

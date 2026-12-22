@@ -98,6 +98,25 @@ jobs:
           "GT_NATIVE_FIXTURE_PLANET=$(Join-Path $root 'planet')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Remove-Item stable-fixture.zip,fixture-bundle.zip,fixture-planet.zip
           foreach ($group in $groups) { $variable = if ($group -eq "subtlc") { "TLC" } else { $group.ToUpperInvariant() }; "GT_NATIVE_FIXTURE_$variable=$(Join-Path $root $group)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append }
+      - name: Acquire exact Peripeteia dependency archives (hash and structure only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 2 --connect-timeout 20 --max-time 120 'https://builds.bepinex.dev/projects/bepinex_be/785/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.785%2B6abdba4.zip' -o 'bep.zip'
+          echo '2a7cbf74d26abe4765c3e662db1721b923bac39849ebfef2ca5dc7de7e2d9b7f  bep.zip' | sha256sum -c
+          d="$(pwd)/bep.zip"
+          if [ "$RUNNER_OS" = Windows ]; then d="$(cygpath -w "$d")"; fi
+          echo "GT_BEPINEX_ZIP=$d" >> "$GITHUB_ENV"
+          curl --fail --location --retry 2 --connect-timeout 20 --max-time 120 'https://github.com/bbepis/XUnity.AutoTranslator/releases/download/v5.6.1/XUnity.AutoTranslator-BepInEx-IL2CPP-5.6.1.zip' -o 'xunity.zip'
+          echo '9d6b26e9d4957459bdb64b6d4852edb39cd5e8d31c28e0a157cefd6510ada811  xunity.zip' | sha256sum -c
+          d="$(pwd)/xunity.zip"
+          if [ "$RUNNER_OS" = Windows ]; then d="$(cygpath -w "$d")"; fi
+          echo "GT_XUNITY_ZIP=$d" >> "$GITHUB_ENV"
+          curl --fail --location --retry 2 --connect-timeout 20 --max-time 120 'https://github.com/ManlyMarco/RandomPlugins/releases/download/r1/AutoTranslator.IL2CPP.BruteForceFix_v1.0.zip' -o 'brute.zip'
+          echo '5366c8b8243f5e0a80190b108aec0aa0c9df0c7a5bc52083a3cad05f3a8d0b37  brute.zip' | sha256sum -c
+          d="$(pwd)/brute.zip"
+          if [ "$RUNNER_OS" = Windows ]; then d="$(cygpath -w "$d")"; fi
+          echo "GT_BRUTEFORCE_ZIP=$d" >> "$GITHUB_ENV"
       - name: Build exact native Linux graphical fixture
         if: runner.os == 'Linux'
         shell: bash

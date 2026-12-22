@@ -37,3 +37,14 @@ try {
  if ([NativeHub]::SendMessageTimeout($w,0,[UIntPtr]::Zero,[IntPtr]::Zero,2,1000,[ref]$r) -eq [IntPtr]::Zero) {throw 'GUI became unresponsive'}
  'PASS: actual Windows GUI paint health token, real Frissítés button, no key -> fail-closed, native WM_NULL responds'
 } finally { if (!$p.HasExited) { Stop-Process -Id $p.Id -Force } }
+
+Remove-Item $env:GAMESTECH_UPDATE_HEALTH_PATH -ErrorAction SilentlyContinue
+$p=Start-Process -FilePath (Join-Path $env:GT_HUB_ROOT 'GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe') -ArgumentList '--planet' -PassThru
+try {
+ $deadline=[DateTime]::UtcNow.AddSeconds(25)
+ do {Start-Sleep -Milliseconds 100;$p.Refresh()} until ((Test-Path $env:GAMESTECH_UPDATE_HEALTH_PATH) -and $p.MainWindowHandle -ne 0 -or [DateTime]::UtcNow -gt $deadline -or $p.HasExited)
+ if ($p.HasExited -or !(Test-Path $env:GAMESTECH_UPDATE_HEALTH_PATH) -or $p.MainWindowTitle -notmatch 'The Planet Crafter') {throw 'Native standalone Planet Crafter GUI health/title timeout'}
+ $health=[IO.File]::ReadAllText($env:GAMESTECH_UPDATE_HEALTH_PATH).Replace("`r",'').TrimEnd()
+ if ($health -ne ($env:GAMESTECH_UPDATE_HEALTH_TOKEN+[char]10+$p.Id)) {throw 'Standalone Planet Crafter token/PID mismatch'}
+ 'PASS: native Windows standalone Planet Crafter graphical title and health token'
+} finally { if (!$p.HasExited) { Stop-Process -Id $p.Id -Force } }
