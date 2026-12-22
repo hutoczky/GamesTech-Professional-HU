@@ -25,6 +25,13 @@ public static class NativeHub {
  public static bool Click(IntPtr h){IntPtr r;return SendMessageTimeout(h,0x00F5,IntPtr.Zero,IntPtr.Zero,2,1000,out r)!=IntPtr.Zero;}
 }
 '@
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+function Invoke-HubButton([IntPtr]$handle){
+ $element=[System.Windows.Automation.AutomationElement]::FromHandle($handle)
+ $pattern=[System.Windows.Automation.InvokePattern]$element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+ $sw=[Diagnostics.Stopwatch]::StartNew();$pattern.Invoke();return ($sw.ElapsedMilliseconds -lt 1000)
+}
 function Await([scriptblock]$test,[int]$seconds=20){
  $end=[DateTime]::UtcNow.AddSeconds($seconds)
  do{if(& $test){return};Start-Sleep -Milliseconds 100}while([DateTime]::UtcNow -lt $end)
@@ -57,13 +64,13 @@ try{
  [void][NativeHub]::SetForegroundWindow($h)
  $button=[IntPtr]::Zero
  Await {$script:button=([NativeHub]::Children($h)|Where-Object{[NativeHub]::Text($_) -eq 'AUTOMATIKUS FELISMERÉS'}|Select-Object -First 1);$script:button -and $script:button -ne [IntPtr]::Zero}
- Assert ([NativeHub]::Click($button)) 'Automatic detection click returns within 1 second'
+ Assert ((Invoke-HubButton $button)) 'Automatic detection click returns within 1 second'
  if($Slow){
   1..30|ForEach-Object{Assert ([NativeHub]::Ping($h)) "Responsive during blocked detector $_";Start-Sleep -Milliseconds 100}
-  Assert ([NativeHub]::Click($button)) 'Second click cancels detector immediately'
+  Assert ((Invoke-HubButton $button)) 'Second click cancels detector immediately'
   Await {([NativeHub]::Children($h)|ForEach-Object{[NativeHub]::Text($_)}) -contains 'Keresés megszakítva.'}
   Assert ([NativeHub]::Ping($h)) 'Responsive after cancellation'
-  Assert ([NativeHub]::Click($button)) 'Search restarts after cancellation'
+  Assert ((Invoke-HubButton $button)) 'Search restarts after cancellation'
   $end=[datetime]::UtcNow.AddSeconds(35)
   do{Assert ([NativeHub]::Ping($h)) 'Responsive while waiting for detector timeout';Start-Sleep -Milliseconds 500
    $status=([NativeHub]::Children($h)|ForEach-Object{[NativeHub]::Text($_)}) -contains 'A keresés időkorlátja lejárt.'
@@ -76,9 +83,10 @@ try{
    if($found){break};Start-Sleep -Milliseconds 100
   }while([DateTime]::UtcNow -lt $end)
   Assert $found 'Actual detector returns exact Unicode and spaced path'
+  Await {([NativeHub]::Children($h)|ForEach-Object{[NativeHub]::Text($_)}) -contains 'Játékmappa megtalálva'}
   $check=([NativeHub]::Children($h)|Where-Object{[NativeHub]::Text($_) -eq 'ELLENŐRZÉS'}|Select-Object -First 1)
   [void][NativeHub]::SetForegroundWindow($h)
-  Assert ([NativeHub]::Click($check)) 'Actual diagnostics button returns immediately'
+  Assert ((Invoke-HubButton $check)) 'Actual diagnostics button returns immediately'
   # Ensure the button handler was actually reached; a successful BM_CLICK alone is not proof.
   Await { [bool](([NativeHub]::Children($h)|ForEach-Object{[NativeHub]::Text($_)}) -match '^Művelet (folyamatban|i hiba)|^Műveleti hiba') } 5
   # Synthetic build 1 intentionally fails the unchanged Dune build gate.
