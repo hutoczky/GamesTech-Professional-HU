@@ -1,0 +1,17 @@
+# R16.10.3 — INTERNAL native Rust migration (not a distributable release)
+Scope: remove all end-user Python runtime dependencies from both Windows and Linux while preserving the working native Go/Win32 and C/X11 GUI, all 15 profiles, verified Dune 1.6.05.1/1.6.05.0 payload, guards, account/download policy and rollback. Existing public R16.10.2 remains unchanged. This branch is source/test-only, with no release job.
+
+## Verified baseline
+The exact current released ZIP is 202742573 bytes, SHA-256 `4e36dcfd1c28a3c14cc303171722768bb6e1f05ec40c3a63fb5772e656d21875`. Source English Dune 55,515 records, byte-identical across builds; HU locres SHA `331dae275da3c43f684eba85a1867767e5a4fd734b7b1e39dc0fbec1ae8d983f`. Do not redistribute new content until all gates pass.
+
+## Initial milestone
+- Separate Rust binary with safe filesystem writes, journaled rollback and cancellation, existing legacy backup naming.
+- Steam VDF parser with duplicate-field detection.
+- Dune exact build-specific depot/archive guards for 27415414 / 27483329, install/diagnose/restore + DLC export. Both original platform INI newline conventions and backup key conventions preserved.
+- Generic build guard with legacy platform fingerprint format and state location; block unknown drift, allow only existing overlay rules, preserve restore.
+- Unit fixtures for wrong/mixed build, bad archive, transaction success and undo, foreign config protection, interrupted transaction recovery, duplicate manifest values. Production Dune constants are fixed; synthetic test policy changes only fixture digest expectations.
+- CLI commands fail closed for unmigrated modules. No production dispatch points to this binary.
+- Native CI must compile and test on Windows and Linux; no release/publish steps.
+
+## Remaining release-blocking work
+Honeycomb, Subnautica2, 7DTD, Peripeteia, Starfield, Main Sequence Demo, Nomad Unity CRC and binary patch, Scrap translator/session/autoheal, Myst4 archive parser, Myst5/TLC nested scripts, optional local-AI and legacy standalone UI paths; complete all operation/guard/updater/diagnostic/restore/cancel parity. Verify already-native BeamNG, Elite, Crossout and preserve intentional AION2 lock. Replace all end-user Python invocation paths, including Linux updater; Windows Nomad/MainSeq and other runtime dispatch paths. Integrated graphical Frissítés button must call verified Rust signed updater with staged health/rollback. Production signing needs securely provisioned private CI key and pinned public key (never put a private key in source). Verify all 15 profile visuals/GUI integration, both native platforms, payload bytes, and website registered link only after all gates pass.

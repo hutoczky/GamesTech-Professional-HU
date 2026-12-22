@@ -1,0 +1,40 @@
+mod fs_tx;
+mod vdf;
+mod dune;
+mod build_guard;
+use anyhow::{bail, Context, Result};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+pub static CANCELLED: AtomicBool = AtomicBool::new(false);
+fn arg_value(args: &[String], name: &str) -> Result<String> {
+    let v: Vec<&String> = args.windows(2).filter_map(|x| (x[0] == name).then_some(&x[1])).collect();
+    if v.len()!=1 { bail!("Hiányzó vagy többszörös argumentum: {name}"); }
+    Ok(v[0].to_owned())
+}
+fn run() -> Result<i32> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("--version") => { println!("GamesTech HU Rust migration candidate R16.10.3 (internal)"); Ok(0) },
+        Some("dune") => {
+            let action=args.get(1).context("Hiányzó Dune művelet")?;
+            if args.len()!=6 { bail!("Használat: dune ACTION --game PATH --component PATH"); }
+            dune::run(action, PathBuf::from(arg_value(&args,"--game")?),PathBuf::from(arg_value(&args,"--component")?))?;
+            Ok(0)
+        },
+        Some("build-guard") => {
+            let action=args.get(1).context("Hiányzó build guard művelet")?;
+            if args.len()!=8 { bail!("Használat: build-guard ACTION --id ID --game PATH --mode MODE"); }
+            build_guard::run(action,&arg_value(&args,"--id")?,PathBuf::from(arg_value(&args,"--game")?),&arg_value(&args,"--mode")?)
+        },
+        Some(other) => bail!("A(z) {other} modul még nincs natívra átültetve; belső jelölt, nem telepítési kiadás."),
+        None => bail!("Belső jelölt: dune / build-guard / --version"),
+    }
+}
+fn main() {
+    if let Err(e)=ctrlc::set_handler(|| CANCELLED.store(true,Ordering::SeqCst)) {
+        eprintln!("[HIBA] A biztonságos megszakítás nem állítható be: {e}");
+        std::process::exit(2);
+    }
+    let code=match run() { Ok(code)=>code,Err(e)=>{eprintln!("[HIBA] {e:#}");if CANCELLED.load(Ordering::SeqCst){130}else{1}} };
+    std::process::exit(code);
+}

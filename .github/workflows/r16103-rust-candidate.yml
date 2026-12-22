@@ -1,0 +1,51 @@
+name: R16.10.3 internal native Rust migration
+on:
+  push:
+    branches: ['candidate/r16103-rust-runtime']
+    paths: ['releases/r16.10.3/native-rust/**','.github/workflows/r16103-rust-candidate.yml']
+  pull_request:
+    branches: ['main']
+    paths: ['releases/r16.10.3/native-rust/**','.github/workflows/r16103-rust-candidate.yml']
+permissions:
+  contents: read
+concurrency:
+  group: hu-r16103-rust-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  native-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: releases/r16.10.3/native-rust
+    steps:
+      - uses: actions/checkout@v6
+      - name: Native Rust toolchain
+        run: |
+          rustc --version
+          cargo --version
+      - name: Cross-platform safety and transaction fixtures
+        run: cargo test --all-targets -- --nocapture
+      - name: Build standalone internal native runtime (not a release)
+        run: cargo build --release
+      - name: Linux executable check
+        if: runner.os == 'Linux'
+        run: |
+          file target/release/gamestech-hu-native
+          ldd target/release/gamestech-hu-native
+          target/release/gamestech-hu-native --version
+      - name: Windows executable check
+        if: runner.os == 'Windows'
+        run: .\target\release\gamestech-hu-native.exe --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r16103-rust-internal-${{ runner.os }}
+          path: |
+            releases/r16.10.3/native-rust/Cargo.lock
+            releases/r16.10.3/native-rust/target/release/gamestech-hu-native
+            releases/r16.10.3/native-rust/target/release/gamestech-hu-native.exe
+          if-no-files-found: error
