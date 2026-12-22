@@ -61,7 +61,7 @@ fn verify_rows(old:&[u8],hu:&[u8])->Result<usize>{
     let braces=regex::Regex::new(r"\{[^{}]+\}")?;let bold=regex::Regex::new(r"(?i)</?b>")?;
     let tokens=|s:&str|{let mut v=braces.find_iter(s).map(|x|x.as_str().to_owned()).chain(bold.find_iter(s).map(|x|x.as_str().to_lowercase())).collect::<Vec<_>>();v.sort();v};
     let mut count=0;let mut lang=false;
-    for(a,b)in a.iter().zip(&b){for i in 0..h.len(){if i!=en&&a[i]!=b[i]{bail!("Idegen nyelvi Planet Crafter oszlop módosult")}}if tokens(&a[en])!=tokens(&b[en]){bail!("Planet Crafter helyőrző eltérés")};if a[en]!=b[en]{count+=1}if a[0]=="LANGUAGE"{lang=&b[en]=="Magyar"}}
+    for(a,b)in a.iter().zip(&b){for i in 0..h.len(){if i!=en&&a[i]!=b[i]{bail!("Idegen nyelvi Planet Crafter oszlop módosult")}}if tokens(&a[en])!=tokens(&b[en]){bail!("Planet Crafter helyőrző eltérés")};if a[en]!=b[en]{count+=1}if a.get(0)==Some("LANGUAGE"){lang=&b[en]=="Magyar"}}
     if !lang{bail!("Planet Crafter LANGUAGE nem Magyar")};Ok(count)
 }
 fn copy_count(r:&mut impl Read,w:&mut impl Write,mut len:u64)->Result<()>{let mut b=[0;256*1024];while len>0{if crate::CANCELLED.load(Ordering::SeqCst){bail!("Megszakítva")};let n=len.min(b.len()as u64)as usize;r.read_exact(&mut b[..n])?;w.write_all(&b[..n])?;len-=n as u64;}Ok(())}

@@ -1,0 +1,128 @@
+name: R16.10.3 internal native package smoke (NO RELEASE)
+on:
+  push:
+    branches: ['candidate/r16103-rust-runtime']
+    paths: ['releases/r16.10.3/**','.github/workflows/r16103-native-internal-package.yml']
+permissions:
+  contents: read
+concurrency:
+  group: hu-r16103-internal-package
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Acquire exact public rollback ZIP
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 4 --connect-timeout 20 --max-time 240 'https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.2-dune-16051/GamesTech_HU_Professional_HUB_R16.10.2_DUNE_1.6.05.1_WINDOWS_LINUX.zip' -o stable.zip
+          echo '4e36dcfd1c28a3c14cc303171722768bb6e1f05ec40c3a63fb5772e656d21875  stable.zip' | sha256sum -c
+          python3 releases/r16.10.3/native-package/prepare_internal.py stable.zip candidate releases/r16.10.3/native-package
+          rm stable.zip
+          ls -lh candidate/bundle.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r16103-native-test-data-only
+          path: candidate/
+          compression-level: 0
+          retention-days: 7
+  smoke:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: r16103-native-test-data-only
+          path: candidate
+      - name: Compile bundle-pinned native Linux candidate
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GAMESTECH_BUNDLE_SHA256="$(sha256sum candidate/bundle.zip | cut -d' ' -f1)"
+          export GAMESTECH_UPDATE_CURRENT_SEQUENCE=3 GAMESTECH_UPDATE_CURRENT_VERSION='2.0.34-r16.10-3-native-rust-internal'
+          cargo build --release --manifest-path releases/r16.10.3/native-rust/Cargo.toml
+          cp releases/r16.10.3/native-rust/target/release/gamestech-hu-native candidate/
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libx11-dev libpng-dev xvfb xauth xdotool x11-utils
+          gcc -O2 releases/r16.10.3/native-ui/native_ui.c -o candidate/GamesTech_HU_Professional_Hub_V2.0.34_Linux -lX11 -lpng -lm
+          cp candidate/GamesTech_HU_Professional_Hub_V2.0.34_Linux candidate/GamesTech_HU_DUPLA_KATT_LINUX
+          chmod +x candidate/gamestech-hu-native candidate/GamesTech_HU_Professional_Hub_V2.0.34_Linux candidate/GamesTech_HU_DUPLA_KATT_LINUX candidate/*.sh
+      - name: Compile bundle-pinned native Windows candidate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:GAMESTECH_BUNDLE_SHA256=(Get-FileHash candidate/bundle.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $env:GAMESTECH_UPDATE_CURRENT_SEQUENCE='3'
+          $env:GAMESTECH_UPDATE_CURRENT_VERSION='2.0.34-r16.10-3-native-rust-internal'
+          cargo build --release --manifest-path releases/r16.10.3/native-rust/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'Native compile failed' }
+          Copy-Item releases/r16.10.3/native-rust/target/release/gamestech-hu-native.exe candidate/
+          go build -ldflags '-H windowsgui' -o candidate/GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe releases/r16.10.3/native-ui/native_windows.go
+          if ($LASTEXITCODE -ne 0) { throw 'Native GUI compile failed' }
+          Copy-Item candidate/GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe candidate/GamesTech_HU_DUPLA_KATT_WINDOWS.exe
+      - name: Actual Linux package dispatch and graphical update-button check
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GT_HUB_ROOT="$(realpath candidate)" GAMESTECH_SCRAP_NO_WATCH=1
+          export XDG_STATE_HOME="$(mktemp -d)"
+          export HOME="$(mktemp -d)"
+          set +e
+          candidate/gamestech-hu-native hub-audit --root "$GT_HUB_ROOT"
+          rc=$?
+          set -e
+          test "$rc" = 33 # expected release blocker: Elite (no Python runtime executed)
+          game="$(mktemp -d)/7 Days To Die"
+          mkdir -p "$game/Data/Config"
+          printf 'Key,english\nA,Hello\n' > "$game/Data/Config/Localization.csv"
+          touch "$game/7DaysToDie.exe"
+          bash candidate/dispatch_linux.sh install 7dtd "$game"
+          test "$(sha256sum "$game/Mods/zzz_GamesTech_7DTD_HU/Config/Localization.csv" | cut -d' ' -f1)" = 5f14ca403612d20662e6a183ab829b9e21e5efc1bc57f062a70d6f4d5283585f
+          bash candidate/dispatch_linux.sh restore 7dtd "$game"
+          test ! -e "$game/Mods/zzz_GamesTech_7DTD_HU"
+          xvfb-run -a bash releases/r16.10.3/native-package/test_update_linux.sh
+      - name: Actual Windows package dispatch and graphical update-button check
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:GT_HUB_ROOT=(Resolve-Path candidate).Path
+          $env:GAMESTECH_SCRAP_NO_WATCH='1'
+          $env:LOCALAPPDATA=Join-Path $env:RUNNER_TEMP ('GT-HUB-'+[Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+          & candidate/gamestech-hu-native.exe hub-audit --root $env:GT_HUB_ROOT
+          if ($LASTEXITCODE -ne 33) { throw 'Internal audit must block incomplete Elite release' }
+          $game=Join-Path $env:RUNNER_TEMP '7 Days To Die'
+          New-Item -ItemType Directory -Force (Join-Path $game 'Data/Config') | Out-Null
+          [IO.File]::WriteAllText((Join-Path $game 'Data/Config/Localization.csv'),"Key,english\nA,Hello\n".Replace('\n',"`n"))
+          [IO.File]::WriteAllBytes((Join-Path $game '7DaysToDie.exe'),[byte[]]@(1))
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File candidate/gamestech_worker_windows.ps1 -GameId 7dtd -Action install -Game $game
+          if ($LASTEXITCODE -ne 0) { throw 'Native 7DTD GUI route failed' }
+          if ((Get-FileHash (Join-Path $game 'Mods/zzz_GamesTech_7DTD_HU/Config/Localization.csv') -Algorithm SHA256).Hash.ToLowerInvariant() -ne '5f14ca403612d20662e6a183ab829b9e21e5efc1bc57f062a70d6f4d5283585f') { throw 'Native 7DTD payload mismatch' }
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File candidate/gamestech_worker_windows.ps1 -GameId 7dtd -Action restore -Game $game
+          if ($LASTEXITCODE -ne 0 -or (Test-Path (Join-Path $game 'Mods/zzz_GamesTech_7DTD_HU'))) { throw 'Native restore failed' }
+          & releases/r16.10.3/native-package/test_update_windows.ps1
+      - name: Exact candidate SHA inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd candidate
+          find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum | sed 's@  \./@  @' > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt >/dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r16103-INTERNAL-NOT-FOR-RELEASE-${{ runner.os }}
+          path: candidate/
+          compression-level: 0
+          retention-days: 7

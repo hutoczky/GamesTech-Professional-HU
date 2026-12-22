@@ -38,6 +38,9 @@ Pinned Ed25519 verification, bounded HTTPS redirects/download, replay and downgr
 ## Native GUI integration (internal)
 Exact visual branch 513ca9b9 incorporated. Native Windows and X11 launchers now have explicit graphical Frissítés button, background Rust worker, real GUI paint/message-loop health file/token, successful install status exactly "Fordítás telepítve", separate logs. The signed update handoff is tied to actual parent PID/image and a helper outside the active app, new GUI token + live child validation, failed launch rollback. Device-code authorization is restricted to the configured HTTPS origin, exact signed asset grant required before download; production endpoint and real publisher key are not provisioned. No unsigned fallback. Native dispatcher pins the bundle SHA at compile time. 
    
+## Exact internally packaged smoke
+Build-only packager takes exact current stable ZIP digest, preserves original translation data and artwork checksums, strips historical executable/Python routes from test-only staging, uses one bundle pin in both platform builds, and emits explicit release-blocked manifest. Actual Windows/Linux GUI routes invoke the Rust executable, not Python. The internal package is deliberately NOT a published replacement; Elite source and standalone Planet graphical parity remain blocked.
+   
 ## Release blockers
 - Elite original opaque third-party executable e2c786635651cf88a18963e8bc20353fc96866601eabce716762b07064688d20 embeds PyInstaller Python 3.11 (actual executable cookie and python311.dll). No authorized native source located. Do not remove game profile or call this binary from Python-free production; preserve live R16.10.2. Need authorized source/compatible exact native fixture.
 - Need actual production key and authenticated dedicated service device-code/grant implementation, full GUI/update rollback and interruption tests, all real game fixtures and legacy migration parity. Do not release this candidate.
