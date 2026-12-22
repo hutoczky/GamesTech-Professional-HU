@@ -19,7 +19,7 @@
   let activeSub2IoStore = true;
   let activeBeamNGPreview = false;
   let activeBeamNG1692 = true;
-  // Public manual download and latest.json now both point to the verified R16.10 release.
+  // The website download and latest.json both point to the verified R16.10 release.
   const webDownload1610 = {"version":"2.0.34-r16.10-windows-responsive","file":"GamesTech_HU_Professional_HUB_R16.10_WINDOWS_LINUX.zip","url":"https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10/GamesTech_HU_Professional_HUB_R16.10_WINDOWS_LINUX.zip","sha256":"c39a0d8229b2c408cf745c4bb004490668c1c770ca561039b1db6bdfd8fe73ae","size":202303872,"published":true,"preview":false,"notes":"R16.10 • Windows + Linux • 15 játékprofil • Windows HUB válaszképességi javítása; natív Windows/Linux indítás ellenőrizve. BeamNG R99: 30 343 magyar rekord. A fordítás nem teljes; játékbeli teszt nem történt."};
 
   async function updateHubLinkWhenPublished(preferred = null) {
@@ -65,7 +65,6 @@
           button.dataset.protectedUrl = encodeURIComponent(activeHubUrl);
         }
       });
-      document.querySelectorAll('a[data-public-hub]').forEach(link => { link.href = activeHubUrl; });
       const visibleTitle = document.querySelector('[data-hub-download-title]');
       const visibleDescription = document.querySelector('[data-hub-download-description]');
       if (visibleTitle) visibleTitle.textContent = activeHubTitle;
@@ -184,10 +183,8 @@
     'protected-link" data-protected-url="' + encodeURIComponent(url) + '">' +
     escapeHtml(label) + '</button>';
 
-  const publicHubLink = () => '<a class="primary public-hub-link" data-public-hub href="' + escapeHtml(activeHubUrl) + '">Fordító HUB letöltése – nyilvános</a>';
-
   const downloadActions = () =>
-    publicHubLink() +
+    protectedButton('Fordító HUB letöltése', activeHubUrl, true) +
     protectedButton('Modpack Installer letöltése', RELEASE_BASE + MODPACK_FILE);
 
   const rulesButton = (label = 'Titoktartás és terjesztési szabályok') =>
@@ -222,7 +219,7 @@
     const member = getMember();
     const status = member
       ? '<div class="member-status ok">✓ Regisztrált hozzáférés aktív: <b>' + escapeHtml(member.name) + '</b></div>'
-      : '<div class="member-status locked">A Fordító HUB bárki számára letölthető; a Modpackhoz regisztráció szükséges.</div>';
+      : '<div class="member-status locked">🔒 A letöltéshez regisztráció szükséges.</div>';
 
     return status +
       '<p>A legújabb GamesTech fordító és telepítő csomagok innen közvetlenül letölthetők.</p>' +
@@ -566,14 +563,14 @@
     platforms: () => openModal(
       'Windows / Linux',
       '<p>A letölthető csomagok Windows és Linux környezetre készültek. A Professional HUB egy közös, univerzális felületet biztosít.</p>' +
-      (getMember() ? '<div class="member-status ok">✓ Regisztrált hozzáférés aktív.</div>' : '<div class="member-status locked">A Fordító HUB nyilvános, a Modpackhoz regisztráció szükséges.</div>'),
+      (getMember() ? '<div class="member-status ok">✓ Regisztrált hozzáférés aktív.</div>' : '<div class="member-status locked">🔒 Letöltéshez regisztráció szükséges.</div>'),
       downloadActions()
     ),
     account: () => openAccountGateway(),
     community: () => openModal(
       'GamesTech közösség',
       '<p>A GamesTech Professional HU projekt letöltései és frissítései egy helyen érhetők el.</p>',
-      publicHubLink() +
+      protectedButton('Fordító HUB letöltése', activeHubUrl, true) +
       rulesButton('Terjesztési szabályok')
     ),
     support: () => openModal(
@@ -599,8 +596,8 @@
     about: () => openModal(
       'GamesTech Professional HU',
       '<p>Prémium játékfordítások egy helyen. Ez a weboldal a FormatX/FormatXSuite projekttől teljesen különálló GamesTech projekt.</p>' +
-      '<div class="member-status locked">A Fordító HUB regisztráció nélkül letölthető.</div>',
-      publicHubLink() +
+      '<div class="member-status locked">🔒 A Fordító HUB letöltéséhez regisztráció szükséges.</div>',
+      protectedButton('Fordító HUB letöltése', activeHubUrl, true) +
       rulesButton('Titoktartás és terjesztési szabályok')
     ),
     screenshots: () => openModal(
@@ -616,7 +613,7 @@
     ),
     'news-installer': () => openModal(
       'Új telepítő rendszer',
-      '<p>A Windows/Linux univerzális R16.10 telepítő regisztráció nélkül letölthető. A Modpack hozzáférése változatlan.</p>',
+      '<p>A Windows/Linux univerzális R16.10 telepítő külön kiadásként érhető el. Letöltéshez regisztráció szükséges.</p>',
       downloadActions()
     ),
     language: () => showToast('Magyar nyelv aktív'),
