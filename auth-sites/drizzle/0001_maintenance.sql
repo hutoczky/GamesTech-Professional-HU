@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS maintenance_state (
+ name TEXT PRIMARY KEY NOT NULL,
+ last_run INTEGER NOT NULL
+);
