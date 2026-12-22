@@ -28,15 +28,16 @@ fn args(action:&str,g:&Path,d:&Path,b:&Path)->Result<Vec<String>>{
 fn executable(name:&str)->Option<PathBuf>{use std::os::unix::fs::PermissionsExt;std::env::var_os("PATH").into_iter().flat_map(|v|std::env::split_paths(&v).collect::<Vec<_>>()).map(|p|p.join(name)).find(|x|fs::metadata(x).is_ok_and(|m|m.is_file()&&m.permissions().mode()&0o111!=0))}
 #[cfg(unix)]
 fn runtime(exe:&Path,prefix:&Path,home:&Path)->Result<Command>{
-    if let Some(w)=executable("wine64").or_else(||executable("wine")){
-        let mut c=Command::new(w);c.arg(exe).env("WINEPREFIX",prefix).env("WINEDEBUG","-all");return Ok(c)
-    }
     use std::os::unix::fs::PermissionsExt;
     let mut candidates=vec![];
     for (root,filter) in [(home.join(".local/share/Steam/steamapps/common"),true),(home.join(".steam/root/steamapps/common"),true),(home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common"),true),(home.join(".steam/root/compatibilitytools.d"),false),(home.join(".local/share/Steam/compatibilitytools.d"),false)]{
         let mut p=vec![];if let Ok(it)=fs::read_dir(root){for e in it.flatten().take(500){if filter&&!e.file_name().to_string_lossy().starts_with("Proton"){continue}let path=e.path().join("proton");if fs::metadata(&path).is_ok_and(|m|m.is_file()&&m.permissions().mode()&0o111!=0){p.push(path)}}}p.sort();candidates.extend(p);
     }
-    let proton=candidates.pop().context("Wine/Proton nem található. Az Elite örökölt patcheréhez Steam Proton vagy Wine szükséges.")?;
+    let proton=if let Some(p)=candidates.pop(){p}else{
+        // Already installed Wine remains an existing legacy compatibility route; never install it.
+        if let Some(w)=executable("wine64").or_else(||executable("wine")){let mut c=Command::new(w);c.arg(exe).env("WINEPREFIX",prefix).env("WINEDEBUG","-all");return Ok(c)}
+        bail!("Az Elite örökölt patcheréhez meglévő Steam Proton kompatibilitási környezet szükséges. A HUB nem telepít külön programot.")
+    };
     let steamroot=if home.join(".local/share/Steam").is_dir(){home.join(".local/share/Steam")}else{home.join(".steam/root")};
     let compat=prefix.join("proton");f::reject_links(&compat)?;fs::create_dir_all(&compat)?;
     let mut c=Command::new(proton);c.arg("run").arg(exe).env("STEAM_COMPAT_CLIENT_INSTALL_PATH",steamroot).env("STEAM_COMPAT_DATA_PATH",compat).env("PROTON_LOG","0");Ok(c)

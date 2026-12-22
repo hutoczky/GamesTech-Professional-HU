@@ -82,7 +82,7 @@ def prepare(source,dest,code):
                         if len(ep.parts)==3 and ep.parts[1]=="data":
                             b=standalone.read(e);name="KULON_TELEPITO/PlanetCrafter/data/"+ep.parts[2]
                             write(dest/name,b);retained_outer.append({"name":name,"sha256":digest(b)})
-        for n in ["gamestech_detect_linux.sh","gamestech_detect_windows.ps1","gamestech_browse_windows.ps1"]:
+        for n in ["gamestech_detect_linux.sh","gamestech_mainseq_resolve_linux.sh","gamestech_detect_windows.ps1","gamestech_browse_windows.ps1"]:
             b=z.read(OLDROOT+"/"+n);write(dest/n,b,0o755 if n.endswith(".sh") else 0o644)
     original_art={"visual_beamng.png":"f49b18b0884d54f1d38425a09e4029e5187c085c92094d7b53a93218466d9a88","visual_elite.png":"d953b7b3e00b638a08fcbf93dc142f2318e47dfc7123aa48fedb6ba1b6402ed5","visual_nomad.png":"efde371bcbabd3d7d94f88ea649ba357adc7f47216f8e1b7f08c78828e64823c","thumb_beamng.png":"e5580be14517f9d861c7c8190e10286d9416784f75aa7756d3e84df93c025ed5","thumb_elite.png":"9c041cb58c08e1794d5618e5c7896b609869b53fc3f7fdc6b4c899bb4e36ddc2","thumb_nomad.png":"2e156cb6524fb6b924a268b2041b44fb2453f0a92f68558a3e415b3a009f2298"}
     for name,expected in original_art.items():
@@ -108,7 +108,7 @@ def prepare(source,dest,code):
       "This is a test-only package, not the current public version. R16.10.2 remains stable.\n"
       "Elite Dangerous is the sole user-approved legacy exception: exact previous third-party patcher embeds Python 3.11; no separate system Python installation. Existing data and backup route retained. Linux needs Wine/Proton.\n"
       "AION 2 remains intentionally locked. Planet Crafter separate payload preserved; native GUI wrapper available; actual game-resource fixture pending.\n"
-      "Production update signing key and registered device-auth service not provisioned. Native updater fails closed.\n"
+      "Peripeteia downloads exact official game-local plugin dependencies when absent; internet needed, no separate OS/.NET installation. Elite Linux uses existing Steam/Proton compatibility (or existing Wine). Production update signing key and registered device-auth service not provisioned. Native updater fails closed.\n"
       "Game-runtime and legacy migration parity is not fully proven. No release/public upload jobs.\n")
     write(dest/"README_INTERNAL.txt",readme.encode())
     write(dest/"MIGRATION_DATA_QA.json",json.dumps({"baseline_sha256":SHA,"retained_bundle":ret,"removed_runtime":omit,"retained_outer":retained_outer,"original_art_replacements":original_art,"elite_legacy_exception":True,"publish_allowed":False},ensure_ascii=False,indent=2).encode())

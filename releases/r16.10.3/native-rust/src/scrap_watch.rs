@@ -54,8 +54,12 @@ pub fn setup(g:&Path,c:&Path,st:&Path,id:&str)->Result<()>{
         let args=play[1..].iter().map(|v|winquote(v)).collect::<Result<Vec<_>>>()?.join(" ");
         let ps=format!("$w=New-Object -ComObject WScript.Shell;$s=$w.CreateShortcut({});$s.TargetPath={};$s.Arguments={};$s.WorkingDirectory={};$s.Description='Scrap Mechanic – GamesTech HU';$s.Save()",psquote(&f::path_string(&shortcut)?)?,psquote(&exe)?,psquote(&args)?,psquote(&root)?);
         if !invoke("powershell.exe",&["-NoProfile","-NonInteractive","-Command",&ps],15).unwrap_or(false){println!("[FIGYELEM] Windows Scrap parancsikon nem igazolt.");}
-        let task=format!("GamesTech-ScrapHU-{id}");let cmd=auto.iter().map(|v|winquote(v)).collect::<Result<Vec<_>>>()?.join(" ");
-        if invoke("schtasks.exe",&["/Create","/F","/SC","MINUTE","/MO","15","/TN",&task,"/TR",&cmd],18).unwrap_or(false){println!("[OK] Natív Windows Scrap frissítésfigyelő aktív.")}else{println!("[FIGYELEM] Windows ütemező nem igazolt.");return Ok(())}
+        let task=format!("GamesTech-ScrapHU-{id}");
+        // Windows /TR has a length limit and breaks long non-ASCII Steam paths. The
+        // OS-bundled Task Scheduler module stores native executable and arguments separately.
+        let args=auto[1..].iter().map(|v|winquote(v)).collect::<Result<Vec<_>>>()?.join(" ");
+        let ps=format!("$ErrorActionPreference='Stop';$a=New-ScheduledTaskAction -Execute {} -Argument {} -WorkingDirectory {};$t=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(3) -RepetitionInterval (New-TimeSpan -Minutes 15);$p=New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited;$s=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable;Register-ScheduledTask -TaskName {} -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null",psquote(&exe)?,psquote(&args)?,psquote(&root)?,psquote(&task)?);
+        if invoke("powershell.exe",&["-NoProfile","-NonInteractive","-Command",&ps],25).unwrap_or(false){println!("[OK] Natív Windows Scrap frissítésfigyelő aktív.")}else{println!("[FIGYELEM] Windows ütemező nem igazolt.");return Ok(())}
     }
     // Remove only the two known legacy executable scripts, after replacement of their scheduled path.
     for n in ["steam_direct.py","translator.py"]{let p=runtime.join(n);if p.is_file(){f::remove_file_safe(&p)?}}

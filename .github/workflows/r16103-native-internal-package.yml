@@ -53,7 +53,11 @@ jobs:
           cp releases/r16.10.3/native-rust/target/release/gamestech-hu-native candidate/
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libx11-dev libpng-dev xvfb xauth xdotool x11-utils
-          gcc -O2 releases/r16.10.3/native-ui/native_ui.c -o candidate/GamesTech_HU_Professional_Hub_V2.0.34_Linux -lX11 -lpng -lm
+          gcc -O2 releases/r16.10.3/native-ui/native_ui.c -o candidate/GamesTech_HU_Professional_Hub_V2.0.34_Linux -Wl,-Bstatic -lpng -lz -Wl,-Bdynamic -lX11 -lm
+          ldd candidate/GamesTech_HU_Professional_Hub_V2.0.34_Linux | tee gui-libraries.txt
+          ! grep -E 'not found|libpng' gui-libraries.txt
+          ldd candidate/gamestech-hu-native | tee rust-libraries.txt
+          ! grep -E 'not found|python|libstdc\+\+' rust-libraries.txt
           cp candidate/GamesTech_HU_Professional_Hub_V2.0.34_Linux candidate/GamesTech_HU_DUPLA_KATT_LINUX
           chmod +x candidate/gamestech-hu-native candidate/GamesTech_HU_Professional_Hub_V2.0.34_Linux candidate/GamesTech_HU_DUPLA_KATT_LINUX candidate/*.sh candidate/KULON_TELEPITO/PlanetCrafter/START_LINUX.sh
       - name: Compile bundle-pinned native Windows candidate
@@ -64,12 +68,22 @@ jobs:
           $env:GAMESTECH_BUNDLE_SHA256=(Get-FileHash candidate/bundle.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           $env:GAMESTECH_UPDATE_CURRENT_SEQUENCE='3'
           $env:GAMESTECH_UPDATE_CURRENT_VERSION='2.0.34-r16.10-3-native-rust-internal'
+          $env:RUSTFLAGS='-C target-feature=+crt-static'
           cargo build --locked --release --manifest-path releases/r16.10.3/native-rust/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw 'Native compile failed' }
           Copy-Item releases/r16.10.3/native-rust/target/release/gamestech-hu-native.exe candidate/
           go build -ldflags '-H windowsgui' -o candidate/GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe releases/r16.10.3/native-ui/native_windows.go
           if ($LASTEXITCODE -ne 0) { throw 'Native GUI compile failed' }
           Copy-Item candidate/GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe candidate/GamesTech_HU_DUPLA_KATT_WINDOWS.exe
+          $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dump=Get-ChildItem (Join-Path $vs 'VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe') | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$dump) { throw 'PE dependency inspector missing from build runner' }
+          foreach($exe in @('candidate/gamestech-hu-native.exe','candidate/GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe')) {
+            $deps=& $dump.FullName /DEPENDENTS $exe | Out-String
+            $deps
+            if ($LASTEXITCODE -ne 0 -or $deps -match '(?i)python\d*\.dll|vcruntime\d+\.dll|msvcp\d+\.dll') {throw 'Unexpected separate runtime dependency'}
+          }
       - name: Actual Linux package dispatch and graphical update-button check
         if: runner.os == 'Linux'
         shell: bash
@@ -126,3 +140,100 @@ jobs:
           path: candidate/
           compression-level: 0
           retention-days: 7
+
+  assemble:
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: r16103-INTERNAL-NOT-FOR-RELEASE-Linux
+          path: assembled-linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: r16103-INTERNAL-NOT-FOR-RELEASE-Windows
+          path: assembled-windows
+      - name: Assemble one exact two-platform internal ZIP (no release)
+        run: |
+          set -euo pipefail
+          python3 releases/r16.10.3/native-package/assemble_internal.py assembled-linux assembled-windows GamesTech_HU_R16.10.3_INTERNAL_TEST_ONLY_WINDOWS_LINUX.zip
+          sha256sum -c GamesTech_HU_R16.10.3_INTERNAL_TEST_ONLY_WINDOWS_LINUX.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r16103-UNIFIED-INTERNAL-NOT-FOR-RELEASE
+          path: |
+            GamesTech_HU_R16.10.3_INTERNAL_TEST_ONLY_WINDOWS_LINUX.zip
+            GamesTech_HU_R16.10.3_INTERNAL_TEST_ONLY_WINDOWS_LINUX.zip.sha256
+          compression-level: 0
+          retention-days: 7
+  exact-zip-clean-retest:
+    needs: assemble
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: r16103-UNIFIED-INTERNAL-NOT-FOR-RELEASE
+          path: exact
+      - name: Exact unified ZIP native Linux smoke with restricted OS-only runtime PATH
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd exact; sha256sum -c *.zip.sha256)
+          unzip -q exact/*.zip -d exact
+          export GT_HUB_ROOT="$(realpath exact/GamesTech_HU_Professional_HUB_R16.10.3_INTERNAL_NOT_FOR_RELEASE)"
+          (cd "$GT_HUB_ROOT"; sha256sum -c SHA256SUMS.txt >/dev/null)
+          test -x "$GT_HUB_ROOT/gamestech-hu-native"; test -x "$GT_HUB_ROOT/KULON_TELEPITO/PlanetCrafter/START_LINUX.sh"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool x11-utils
+          clean="$(mktemp -d)"
+          for name in bash sh env dirname realpath readlink cat sleep mktemp rm grep head cut sha256sum mkdir touch xdotool xprop timeout sed systemctl; do ln -s "$(command -v "$name")" "$clean/$name"; done
+          export HOME="$(mktemp -d)" XDG_STATE_HOME="$(mktemp -d)" GAMESTECH_SCRAP_NO_WATCH=1
+          xvfb-run -a env PATH="$clean" bash -c '
+            set -euo pipefail
+            for name in python python3 rustc cargo go gcc dotnet; do ! command -v "$name" || exit 1; done
+            g="$(mktemp -d)/7 Days To Die"; mkdir -p "$g/Data/Config"; printf "Key,english\nA,Hello\n" > "$g/Data/Config/Localization.csv"; touch "$g/7DaysToDie.exe"
+            "$GT_HUB_ROOT/dispatch_linux.sh" install 7dtd "$g"
+            test "$(sha256sum "$g/Mods/zzz_GamesTech_7DTD_HU/Config/Localization.csv" | cut -d" " -f1)" = 5f14ca403612d20662e6a183ab829b9e21e5efc1bc57f062a70d6f4d5283585f
+            "$GT_HUB_ROOT/dispatch_linux.sh" restore 7dtd "$g"
+            bash releases/r16.10.3/native-package/test_scrap_watch_linux.sh
+            bash releases/r16.10.3/native-package/test_resolve_linux.sh
+            bash releases/r16.10.3/native-package/test_update_linux.sh
+          '
+          echo 'PASS exact unified ZIP native Linux runtime with no Python or developer tool PATH'
+      - name: Exact unified ZIP native Windows smoke with restricted OS-only runtime PATH
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $zip=Get-ChildItem exact/*.zip | Select-Object -First 1
+          $expected=(Get-Content (Get-ChildItem exact/*.zip.sha256).FullName -Raw).Split(' ')[0]
+          if ((Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {throw 'Unified ZIP SHA mismatch'}
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath exact
+          $env:GT_HUB_ROOT=(Resolve-Path exact/GamesTech_HU_Professional_HUB_R16.10.3_INTERNAL_NOT_FOR_RELEASE).Path
+          foreach($line in Get-Content (Join-Path $env:GT_HUB_ROOT 'SHA256SUMS.txt')) {
+            $pair=$line -split '  ',2
+            if ((Get-FileHash -LiteralPath (Join-Path $env:GT_HUB_ROOT $pair[1]) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $pair[0]) {throw 'Unified file SHA mismatch'}
+          }
+          $env:Path="$env:SystemRoot/System32;$env:SystemRoot;$env:SystemRoot/System32/WindowsPowerShell/v1.0"
+          foreach($name in @('python','python3','rustc','cargo','go','gcc','dotnet')) {if (Get-Command $name -ErrorAction SilentlyContinue) {throw "Developer/runtime tool unexpectedly reachable: $name"}}
+          $env:LOCALAPPDATA=Join-Path $env:RUNNER_TEMP ('GT-HUB-'+[Guid]::NewGuid().ToString('N'));New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+          $env:GAMESTECH_SCRAP_NO_WATCH='1'
+          $g=Join-Path $env:RUNNER_TEMP '7 Days To Die Exact';New-Item -ItemType Directory -Force (Join-Path $g 'Data/Config') | Out-Null
+          [IO.File]::WriteAllText((Join-Path $g 'Data/Config/Localization.csv'),"Key,english"+[char]10+"A,Hello"+[char]10);[IO.File]::WriteAllBytes((Join-Path $g '7DaysToDie.exe'),[byte[]]@(1))
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $env:GT_HUB_ROOT 'gamestech_worker_windows.ps1') -GameId 7dtd -Action install -Game $g
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash (Join-Path $g 'Mods/zzz_GamesTech_7DTD_HU/Config/Localization.csv') -Algorithm SHA256).Hash.ToLowerInvariant() -ne '5f14ca403612d20662e6a183ab829b9e21e5efc1bc57f062a70d6f4d5283585f') {throw 'Unified native translation install failed'}
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $env:GT_HUB_ROOT 'gamestech_worker_windows.ps1') -GameId 7dtd -Action restore -Game $g
+          if ($LASTEXITCODE -ne 0) {throw 'Unified native restore failed'}
+          & releases/r16.10.3/native-package/test_scrap_watch_windows.ps1
+          & releases/r16.10.3/native-package/test_resolve_windows.ps1
+          & releases/r16.10.3/native-package/test_update_windows.ps1
+          'PASS exact unified ZIP native Windows runtime with no Python or developer tool PATH'

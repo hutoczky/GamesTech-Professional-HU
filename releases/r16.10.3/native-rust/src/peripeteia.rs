@@ -71,8 +71,12 @@ fn zip_plan(path:&Path,brute:bool)->Result<Plan>{
     if brute&&!result.contains_key(BRUTE){bail!("Hiányzó BruteForceFix DLL")}
     Ok(result)
 }
-fn archive(env:&str,url:&str,hash:&str,brute:bool)->Result<Plan>{
+fn archive(component:&Path,env:&str,url:&str,hash:&str,brute:bool)->Result<Plan>{
     if let Some(path)=std::env::var_os(env){let p=PathBuf::from(path);f::reject_links(&p)?;if f::sha_file(&p)?!=hash{bail!("Helyi archívum nem egyezik az ellenőrzött csomaggal")};return zip_plan(&p,brute)}
+    // Optional bundled exact official archive can be used only when redistribution is cleared.
+    let bundled=f::checked_path(component,&Path::new("dependencies").join(format!("{hash}.zip")))?;
+    if bundled.is_file(){if f::sha_file(&bundled)?!=hash{bail!("Beépített Peripeteia függőség SHA-256 eltér")};return zip_plan(&bundled,brute)}
+    println!("[INFO] Peripeteia: beépített natív letöltő ellenőrzött játékhelyi függőséget tölt le; internet szükséges, külön programtelepítés nincs.");
     let temp=tempfile::tempdir()?;let p=temp.path().join("dependency.zip");fetch(url,hash,&p)?;zip_plan(&p,brute)
 }
 fn merge(a:&mut Plan,b:Plan)->Result<()>{
@@ -83,9 +87,9 @@ fn exact(c:&Path,n:&str,hash:&str)->Result<Vec<u8>>{
 }
 fn plan(g:&Path,c:&Path)->Result<Plan>{
     let mut p=Plan::new();
-    if !(g.join("winhttp.dll").is_file()&&g.join("BepInEx").is_dir()){merge(&mut p,archive("GT_BEPINEX_ZIP",BEP_URL,BEP_SHA,false)?)?;if !p.contains_key("winhttp.dll"){bail!("Hiányzó BepInEx loader")}}
-    if !g.join(PLUGIN).is_file(){merge(&mut p,archive("GT_XUNITY_ZIP",XU_URL,XU_SHA,false)?)?;if !p.contains_key(PLUGIN){bail!("Hiányzó XUnity plugin")}}
-    if !g.join(BRUTE).is_file(){merge(&mut p,archive("GT_BRUTEFORCE_ZIP",BRUTE_URL,BRUTE_SHA,true)?)?;}
+    if !(g.join("winhttp.dll").is_file()&&g.join("BepInEx").is_dir()){merge(&mut p,archive(c,"GT_BEPINEX_ZIP",BEP_URL,BEP_SHA,false)?)?;if !p.contains_key("winhttp.dll"){bail!("Hiányzó BepInEx loader")}}
+    if !g.join(PLUGIN).is_file(){merge(&mut p,archive(c,"GT_XUNITY_ZIP",XU_URL,XU_SHA,false)?)?;if !p.contains_key(PLUGIN){bail!("Hiányzó XUnity plugin")}}
+    if !g.join(BRUTE).is_file(){merge(&mut p,archive(c,"GT_BRUTEFORCE_ZIP",BRUTE_URL,BRUTE_SHA,true)?)?;}
     for s in OLD{if f::checked_path(g,Path::new(s))?.is_file(){p.insert(s.into(),None);}}
     p.insert(STATIC.into(),Some(exact(c,"Data/GamesTech_Peripeteia_HU_Static_v1.3.txt","1c22d4e0ec8e510861f61f3c775d9c1ab51f6e44e91b9c4f49a6b01d3138a51b")?));
     p.insert(CONFIG.into(),Some(exact(c,"Data/AutoTranslatorConfig.ini","0d7cea58da45ced4cc0d94132608d0a83b3e6615fe56918acb7a1fb175469d7a")?));
@@ -197,6 +201,12 @@ pub fn run(action:&str,game:PathBuf,component:PathBuf)->Result<()>{
         run_inner("install",&g,&c,&st).unwrap();run_inner("restore",&g,&c,&st).unwrap();
         assert_eq!(fs::read(g.join(CONFIG)).unwrap(),b"original-user-config");assert!(st.join("RestoredBackups").is_dir());
         assert_eq!(fs::read(g.join("Peripeteia.exe")).unwrap(),b"synthetic-original-executable");
+    }
+    #[test]fn exact_native_network_fetch_without_external_tool(){
+        if std::env::var_os("GT_NATIVE_FIXTURE_PERIPETEIA").is_none(){return}
+        let t=tempfile::tempdir().unwrap();let p=t.path().join("xunity.zip");
+        fetch(XU_URL,XU_SHA,&p).unwrap();assert_eq!(f::sha_file(&p).unwrap(),XU_SHA);
+        assert!(zip_plan(&p,false).unwrap().contains_key(PLUGIN));
     }
     #[test]fn archive_guard(){for p in ["../bad","BepInEx/../game","C:/other","Peripeteia.exe","BepInEx\\x","BepInEx/./x"]{assert!(safe_rel(p).is_err(),"{p}")}assert!(safe_rel(PLUGIN).is_ok());assert!(safe_rel("dotnet/coreclr.dll").is_ok())}
     #[test]fn legacy_index_and_original_restore(){let t=tempfile::tempdir().unwrap();let st=t.path().join("state");fs::create_dir_all(st.join("Backup/BepInEx/config")).unwrap();fs::write(st.join("managed.tsv"),"BepInEx\\config\\a.ini\t1\nwinhttp.dll\t0\n").unwrap();fs::write(st.join("Backup/BepInEx/config/a.ini"),b"original").unwrap();let m=index(&st).unwrap();assert_eq!(backup(&st,"BepInEx/config/a.ini",m["BepInEx/config/a.ini"]).unwrap(),Some(b"original".to_vec()));assert_eq!(backup(&st,"winhttp.dll",m["winhttp.dll"]).unwrap(),None)}
