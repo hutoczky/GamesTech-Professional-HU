@@ -19,6 +19,8 @@ The exact current released ZIP is 202742573 bytes, SHA-256 `4e36dcfd1c28a3c14cc3
 - 7DTD: exact original payload hashes, strict CSV parsing (BOM/quoted fields), source key delta, optional local-only model call with placeholder token verification, journaled owned-mod install and restore; foreign files block removal. Real payload contains 25,619 unique keys, no translation data altered.
 - Peripeteia: pinned dependency HTTPS ZIP checksums, constrained archive extraction, original legacy backup index, static HU/config hashes, transactional installation and hash-based restore. Existing older unverified installed states and actual dependency archive layout require further migration testing; no production dispatch.
  
+- Main Sequence Demo: in-process native Rust repak v0.2.3 pinned exact commit e215472c51db69328b1ce77be2db24d24c1d646b; no external repak process or runtime Python. LocRes v3 parse/merge exact namespace/key/source hash, unchanged English fallback, shared index conflict block, strict readback, original PAK unchanged, exact owned overlay-and-sidecars transaction and restoration, real PAK roundtrip fixture. Actual game runtime loading remains independently required.
+
 ## Signed updater (internal safety fixtures only)
 Pinned Ed25519 verification, bounded HTTPS redirects/download, replay and downgrade protection, exact signed size/digest, safe ZIP extraction and complete manifest hashes, journaled side-by-side swap/rollback; includes real signed ZIP + tamper fixtures. Internal update command fails closed before production promotion: actual GUI handoff, health token, authenticated route and secure production signing key still required. No private signing keys are stored in the repository.
 

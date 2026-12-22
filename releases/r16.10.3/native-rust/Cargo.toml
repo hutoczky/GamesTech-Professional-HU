@@ -25,6 +25,8 @@ zip = { version = "4.6", default-features = false, features = ["deflate"] }
 
 csv = "1.3"
 
+repak = { git = "https://github.com/trumank/repak.git", rev = "e215472c51db69328b1ce77be2db24d24c1d646b", default-features = false, features = ["compression"] }
+
 [profile.release]
 opt-level = 3
 lto = true
