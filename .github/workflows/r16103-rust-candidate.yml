@@ -18,7 +18,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: releases/r16.10.3/native-rust
@@ -135,10 +135,10 @@ jobs:
           "GT_NATIVE_FIXTURE_GUI=$(Join-Path $PWD 'fixture-ui/GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Cross-platform safety and transaction fixtures (Linux)
         if: runner.os == 'Linux'
-        run: xvfb-run -a cargo test --locked --all-targets -- --nocapture
+        run: xvfb-run -a cargo test --locked --all-targets -- --nocapture --test-threads=1
       - name: Cross-platform safety and transaction fixtures (Windows)
         if: runner.os == 'Windows'
-        run: cargo test --locked --all-targets -- --nocapture
+        run: cargo test --locked --all-targets -- --nocapture --test-threads=1
       - name: Build standalone internal native runtime (not a release)
         run: cargo build --locked --release
       - name: Linux executable check

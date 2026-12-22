@@ -64,6 +64,11 @@ fn healthy(child:&mut Child,health:&Path,nonce:&str,timeout:Duration)->Result<()
     }
 }
 pub fn schedule(active:&Path,platform:&str,parent_pid:u32,verified:&u::Verified,envelope:&[u8],candidate:&Path,work:tempfile::TempDir)->Result<()>{
+    let (_,_,version)=u::trust()?;
+    #[cfg(test)] {return schedule_inner(active,platform,parent_pid,verified,envelope,candidate,work,version,None);}
+    #[cfg(not(test))] {schedule_inner(active,platform,parent_pid,verified,envelope,candidate,work,version)}
+}
+fn schedule_inner(active:&Path,platform:&str,parent_pid:u32,verified:&u::Verified,envelope:&[u8],candidate:&Path,work:tempfile::TempDir,version:&str,#[cfg(test)]fixture_state:Option<&Path>)->Result<()>{
     let parent=active.parent().context("Hiányzó telepítési útvonal")?;let nonce=random_nonce()?;let (stage,backup,failed,journal)=pathnames(parent,&nonce);
     for p in [&stage,&backup,&failed,&journal]{f::reject_links(p)?;if p.exists(){bail!("Ütköző frissítési hely")}}
     let watch=ParentWatch::new(parent_pid)?;expected_parent(active,platform,&watch)?;
@@ -71,7 +76,6 @@ pub fn schedule(active:&Path,platform:&str,parent_pid:u32,verified:&u::Verified,
     u::verify_tree(candidate,verified)?;
     fs::rename(candidate,&stage)?;
     let dir=work.keep();let helper=dir.join(if cfg!(windows){"update-helper.exe"}else{"update-helper"});
-    let (_,_,version)=u::trust()?;
     let old_tree_sha256=f::sha_file(&active.join("SHA256SUMS.txt"))?;
     u::verify_existing_tree(active,version,&old_tree_sha256,LINUX,WINDOWS)?;
     let plan=Plan{schema:1,active:active.to_owned(),platform:platform.into(),parent_pid,nonce:nonce.clone(),old_tree_sha256};
@@ -87,7 +91,10 @@ pub fn schedule(active:&Path,platform:&str,parent_pid:u32,verified:&u::Verified,
         if wrapper.exists(){bail!("Recovery launcher ütközés")}f::atomic_write(&wrapper,body.as_bytes())?;
         #[cfg(unix)]{use std::os::unix::fs::PermissionsExt;fs::set_permissions(&wrapper,fs::Permissions::from_mode(0o700))?;}
         let log=fs::OpenOptions::new().create_new(true).write(true).open(dir.join("update-helper.log"))?;
-        let mut cmd=Command::new(&helper);cmd.arg("update-helper").arg("--plan").arg(&planfile).current_dir(&dir).stdin(Stdio::null()).stdout(Stdio::from(log.try_clone()?)).stderr(Stdio::from(log));hide(&mut cmd);
+        let mut cmd=Command::new(&helper);
+        #[cfg(not(test))] {cmd.arg("update-helper").arg("--plan").arg(&planfile);}
+        #[cfg(test)] {if let Some(state)=fixture_state{cmd.args(["--exact","update_handoff::tests::fixture_helper_child","--ignored","--nocapture"]).env("GT_TEST_CHILD_PLAN",&planfile).env("GT_TEST_CHILD_STATE",state);}else{cmd.arg("update-helper").arg("--plan").arg(&planfile);}}
+        cmd.current_dir(&dir).stdin(Stdio::null()).stdout(Stdio::from(log.try_clone()?)).stderr(Stdio::from(log));hide(&mut cmd);
         let mut child=cmd.spawn()?;let start=Instant::now();let ready=dir.join("helper.ready");
         loop{
             if child.try_wait()?.is_some(){bail!("A natív frissítő segéd nem indult.")}
@@ -103,9 +110,12 @@ pub fn schedule(active:&Path,platform:&str,parent_pid:u32,verified:&u::Verified,
     result
 }
 pub fn helper(plan_path:PathBuf)->Result<()>{
+    let (key,seq,version)=u::trust()?;
+    helper_inner(plan_path,key,seq,version,u::state_root()?)
+}
+fn helper_inner(plan_path:PathBuf,key:[u8;32],seq:u64,version:&str,state_root:PathBuf)->Result<()>{
     let work=fs::canonicalize(plan_path.parent().context("Hiányzó frissítő munkamappa")?)?;let self_path=fs::canonicalize(std::env::current_exe()?)?;
     if self_path.parent()!=Some(&work)||!work.file_name().and_then(|x|x.to_str()).is_some_and(|s|s.starts_with(".gamestech-update-"))||plan_path.file_name().and_then(|x|x.to_str())!=Some("handoff.json"){bail!("Nem hiteles frissítő segéd hely")}
-    let (key,seq,version)=u::trust()?;
     let p:Plan=serde_json::from_slice(&fs::read(&plan_path)?)?;
     if p.schema!=1||!valid_nonce(&p.nonce)||(p.platform=="windows")!=cfg!(windows){bail!("Érvénytelen frissítő átadási terv")}
     let active=fs::canonicalize(&p.active)?;let parent=active.parent().context("Hiányzó aktív telepítési szülő")?;if work.parent()!=Some(parent){bail!("Frissítés nem azonos meghajtón")}
@@ -117,42 +127,46 @@ pub fn helper(plan_path:PathBuf)->Result<()>{
     f::atomic_write(&work.join("helper.ready"),p.nonce.as_bytes())?;
     wait_parent(&watch,Duration::from_secs(45))?;
     u::verify_existing_tree(&active,version,&p.old_tree_sha256,LINUX,WINDOWS)?;
-    let state_root=u::state_root()?;let _lock=f::state_lock(&state_root)?;
+    let _lock=f::state_lock(&state_root)?;
     let replay=state_root.join("replay.json");let mut state=u::read_state(&replay)?;
     if !u::check_replay(&v,version,seq,&state)?||state.highest_seen!=v.manifest.sequence||state.seen_digest!=v.digest{bail!("Frissítő átadás visszajátszás vagy eltérő csomag")}
     // Last independent verification immediately before moving the old installation.
     u::verify_tree(&stage,&v)?;
     let health=work.join("new-gui.health");let token=random_nonce()?;
-    let result=u::promote(&active,&stage,&backup,&failed,&journal,|new|{
+    let mut new_gui_pid=0;let result=u::promote(&active,&stage,&backup,&failed,&journal,|new|{
         let exe=f::checked_path(new,Path::new(launcher(&p.platform)?))?;
         let mut cmd=Command::new(exe);cmd.current_dir(new).env("GAMESTECH_UPDATE_HEALTH_PATH",&health).env("GAMESTECH_UPDATE_HEALTH_TOKEN",&token).env("GAMESTECH_UPDATE_NOTICE","A frissített verzió elindult.").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-        let mut child=cmd.spawn()?;let result=healthy(&mut child,&health,&token,Duration::from_secs(45));
+        let mut child=cmd.spawn()?;new_gui_pid=child.id();let result=healthy(&mut child,&health,&token,Duration::from_secs(45));
         if result.is_err(){let _=child.kill();let _=child.wait();}result
     });
     match result{
         Ok(())=>{state.highest_committed=v.manifest.sequence;u::save_state(&replay,&state)?;
-            f::atomic_write(&state_root.join("last-result.json"),&serde_json::to_vec_pretty(&serde_json::json!({"success":true,"version":v.manifest.version,"sequence":v.manifest.sequence,"rollback":f::path_string(&backup)?}))?)?;
+            f::atomic_write(&state_root.join("last-result.json"),&serde_json::to_vec_pretty(&serde_json::json!({"success":true,"version":v.manifest.version,"sequence":v.manifest.sequence,"rollback":f::path_string(&backup)?,"gui_pid":new_gui_pid}))?)?;
             let _=f::remove_file_safe(&health);let _=f::remove_file_safe(&parent.join(format!("GamesTech_HU_UPDATE_RECOVERY_{}.{}",&p.nonce[..12],if cfg!(windows){"cmd"}else{"sh"})));println!("[OK] Natív GUI egészségpróba, frissítés kész. Korábbi csomag megőrizve.");Ok(())}
         Err(e)=>{
-            f::atomic_write(&state_root.join("last-result.json"),&serde_json::to_vec_pretty(&serde_json::json!({"success":false,"error":format!("{e:#}"),"restored":active.is_dir()}))?)?;
-            // Restart the known-good prior launcher, not a partially updated binary.
-            if active.is_dir(){let exe=f::checked_path(&active,Path::new(launcher(&p.platform)?))?;let _=Command::new(exe).current_dir(&active).env("GAMESTECH_UPDATE_NOTICE","Frissítési hiba; a korábbi működő verzió visszaállítva.").spawn();}
+            let restored=u::verify_existing_tree(&active,version,&p.old_tree_sha256,LINUX,WINDOWS).is_ok();
+            // Restart only the independently verified old package.
+            let restored_pid=if restored{let exe=f::checked_path(&active,Path::new(launcher(&p.platform)?))?;Command::new(exe).current_dir(&active).env("GAMESTECH_UPDATE_NOTICE","Frissítési hiba; a korábbi működő verzió visszaállítva.").spawn().ok().map(|x|x.id())}else{None};
+            f::atomic_write(&state_root.join("last-result.json"),&serde_json::to_vec_pretty(&serde_json::json!({"success":false,"error":format!("{e:#}"),"restored":restored,"gui_pid":restored_pid}))?)?;
             if active.is_dir()&&!journal.exists(){let _=f::remove_file_safe(&parent.join(format!("GamesTech_HU_UPDATE_RECOVERY_{}.{}",&p.nonce[..12],if cfg!(windows){"cmd"}else{"sh"})));}Err(e)
         }
     }
 }
 pub fn recover(plan_path:PathBuf)->Result<()>{
+    let (_,_,version)=u::trust()?;
+    recover_inner(plan_path,version,u::state_root()?)
+}
+fn recover_inner(plan_path:PathBuf,version:&str,state_root:PathBuf)->Result<()>{
     let work=fs::canonicalize(plan_path.parent().context("Hiányzó recovery mappa")?)?;
     let self_path=fs::canonicalize(std::env::current_exe()?)?;
     if self_path.parent()!=Some(&work)||!work.file_name().and_then(|x|x.to_str()).is_some_and(|s|s.starts_with(".gamestech-update-"))||plan_path.file_name().and_then(|x|x.to_str())!=Some("handoff.json"){bail!("Nem hiteles recovery hely")}
-    let (_,_,version)=u::trust()?;
     let p:Plan=serde_json::from_slice(&fs::read(&plan_path)?)?;
     if p.schema!=1||!valid_nonce(&p.nonce)||(p.platform=="windows")!=cfg!(windows){bail!("Érvénytelen recovery terv")}
     let parent=fs::canonicalize(p.active.parent().context("Hiányzó aktív szülő")?)?;
     if work.parent()!=Some(&parent){bail!("A recovery másik telepítéshez tartozik")}
     let active=parent.join(p.active.file_name().context("Hiányzó aktív név")?);
     let(stage,backup,failed,journal)=pathnames(&parent,&p.nonce);
-    let state_root=u::state_root()?;let _lock=f::state_lock(&state_root)?;
+    let _lock=f::state_lock(&state_root)?;
     let old=if backup.exists(){&backup}else{&active};
     u::verify_existing_tree(old,version,&p.old_tree_sha256,LINUX,WINDOWS)?;
     // Recovery may only run after all GUI instances have closed. Never move a live package.
@@ -165,6 +179,101 @@ pub fn recover(plan_path:PathBuf)->Result<()>{
 }
 #[cfg(test)]mod tests{
     use super::*;
+
+    const OLD_VERSION:&str="2.0.34-r16.10-3-fixture";
+    const NEW_VERSION:&str="2.0.34-r16.10-4-fixture";
+    fn fixture_key()->ed25519_dalek::SigningKey{ed25519_dalek::SigningKey::from_bytes(&[19;32])}
+    #[test]#[ignore="spawned only by the signed handoff fixture"]
+    fn fixture_helper_child(){
+        let p=PathBuf::from(std::env::var_os("GT_TEST_CHILD_PLAN").expect("fixture child plan"));
+        let st=PathBuf::from(std::env::var_os("GT_TEST_CHILD_STATE").expect("fixture child state"));
+        // Test-only key path. This function does not exist in the production runtime.
+        let result=helper_inner(p,fixture_key().verifying_key().to_bytes(),3,OLD_VERSION,st.clone());
+        assert!(st.join("last-result.json").is_file(),"{result:?}");
+    }
+    fn fixture_files(gui:&Path,version:&str,bad:bool)->Vec<(String,Vec<u8>)>{
+        let linux=if cfg!(unix)&&!bad{fs::read(gui).unwrap()}else{b"fixture non-executed or corrupt linux".to_vec()};
+        let win=if cfg!(windows)&&!bad{fs::read(gui).unwrap()}else{b"fixture non-executed or corrupt windows".to_vec()};
+        let mut files=vec![(LINUX.to_owned(),linux),(WINDOWS.to_owned(),win),("release_manifest.json".to_owned(),serde_json::to_vec(&serde_json::json!({"version":version})).unwrap())];
+        let sums=files.iter().map(|(n,b)|format!("{}  {n}\n",f::sha_bytes(b))).collect::<String>().into_bytes();
+        files.push(("SHA256SUMS.txt".into(),sums));files
+    }
+    fn fixture_write(root:&Path,files:&[(String,Vec<u8>)]){fs::create_dir(root).unwrap();for(n,b)in files{fs::write(root.join(n),b).unwrap();
+        #[cfg(unix)] if n==LINUX{use std::os::unix::fs::PermissionsExt;fs::set_permissions(root.join(n),fs::Permissions::from_mode(0o755)).unwrap();}
+    }}
+    fn fixture_envelope_and_zip(zip:&Path,files:&[(String,Vec<u8>)])->(Vec<u8>,u::Verified){
+        use std::io::Write;use ed25519_dalek::Signer;use base64::{Engine,engine::general_purpose::STANDARD};
+        let mut w=zip::ZipWriter::new(fs::File::create(zip).unwrap());
+        for(n,b)in files{w.start_file(format!("HUB/{n}"),zip::write::SimpleFileOptions::default().unix_permissions(if n==LINUX{0o755}else{0o644})).unwrap();w.write_all(b).unwrap()}w.finish().unwrap();
+        let now=chrono::Utc::now().timestamp();let m=u::Manifest{schema:1,channel:"stable".into(),sequence:4,version:NEW_VERSION.into(),issued_at:now-5,expires_at:now+600,published:true,auth_required:true,asset:u::Asset{url:"https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/fixture/file.zip".into(),sha256:f::sha_file(zip).unwrap(),tree_sha256:f::sha_bytes(&files.last().unwrap().1),size:fs::metadata(zip).unwrap().len(),unpacked_size:files.iter().map(|(_,b)|b.len()as u64).sum(),archive_root:"HUB".into(),launcher_linux:LINUX.into(),launcher_windows:WINDOWS.into()}};
+        let body=serde_json::to_vec(&m).unwrap();let mut message=b"GAMESTECH-HU-UPDATE-v1\0".to_vec();message.extend(&body);
+        let key=fixture_key();let env=serde_json::to_vec(&serde_json::json!({"signed":STANDARD.encode(body),"signature":STANDARD.encode(key.sign(&message).to_bytes())})).unwrap();
+        let v=u::verify_envelope(&env,&key.verifying_key().to_bytes(),now).unwrap();(env,v)
+    }
+    fn stop_fixture(pid:u64){if pid==0{return}
+        #[cfg(windows)] {let _=Command::new("taskkill").args(["/PID",&pid.to_string(),"/F"]).output();}
+        #[cfg(unix)] {let _=Command::new("kill").args(["-TERM",&pid.to_string()]).output();}
+    }
+    #[test]fn full_signed_gui_handoff_success_and_rollback(){
+        let Some(gui)=std::env::var_os("GT_NATIVE_FIXTURE_GUI")else{return};let gui=PathBuf::from(gui);
+        for bad in [false,true]{
+            let t=tempfile::tempdir().unwrap();let parent=fs::canonicalize(t.path()).unwrap();let active=parent.join("installed");let st=parent.join("state");fs::create_dir(&st).unwrap();
+            let old=fixture_files(&gui,OLD_VERSION,false);fixture_write(&active,&old);
+            let platform=if cfg!(windows){"windows"}else{"linux"};let marker=parent.join("old.health");let token=random_nonce().unwrap();
+            let mut child=Command::new(active.join(launcher(platform).unwrap())).current_dir(&active).env("GAMESTECH_UPDATE_HEALTH_PATH",&marker).env("GAMESTECH_UPDATE_HEALTH_TOKEN",&token).spawn().unwrap();
+            let started=healthy(&mut child,&marker,&token,Duration::from_secs(30));if started.is_err(){let _=child.kill();let _=child.wait();started.unwrap();}
+            let work=tempfile::Builder::new().prefix(".gamestech-update-").tempdir_in(&parent).unwrap();let zip=work.path().join("update.zip");
+            let new=fixture_files(&gui,NEW_VERSION,bad);let (envelope,v)=fixture_envelope_and_zip(&zip,&new);
+            crate::update_auth::fixture_grant(&v).unwrap();
+            u::save_state(&st.join("replay.json"),&u::ReplayState{highest_seen:4,seen_digest:v.digest.clone(),highest_committed:3}).unwrap();
+            let candidate=u::extract_verified(&zip,&work.path().join("unpack"),&v).unwrap();
+            let handoff=schedule_inner(&active,platform,child.id(),&v,&envelope,&candidate,work,OLD_VERSION,Some(&st));
+            let _=child.kill();let _=child.wait();handoff.unwrap();
+            let start=Instant::now();let result=st.join("last-result.json");while !result.is_file()&&start.elapsed()<Duration::from_secs(100){std::thread::sleep(Duration::from_millis(100));}
+            let raw=fs::read(&result).unwrap_or_else(|e|panic!("Fixture native helper result missing: {e}; {:?}",std::fs::read_dir(&parent).unwrap().map(|x|x.unwrap().file_name()).collect::<Vec<_>>()));
+            let j:serde_json::Value=serde_json::from_slice(&raw).unwrap();let pid=j["gui_pid"].as_u64().unwrap_or(0);
+            let installed:serde_json::Value=serde_json::from_slice(&fs::read(active.join("release_manifest.json")).unwrap()).unwrap();
+            stop_fixture(pid);
+            assert_eq!(j["success"],!bad,"{j}");
+            assert_eq!(installed["version"],if bad{OLD_VERSION}else{NEW_VERSION});
+            let replay=u::read_state(&st.join("replay.json")).unwrap();assert_eq!(replay.highest_committed,if bad{3}else{4});
+            if bad{assert_eq!(j["restored"],true);u::verify_existing_tree(&active,OLD_VERSION,&f::sha_bytes(&old.last().unwrap().1),LINUX,WINDOWS).unwrap();}
+            else{u::verify_tree(&active,&v).unwrap();assert!(PathBuf::from(j["rollback"].as_str().unwrap()).join(LINUX).exists());}
+            assert!(pid>0,"real GUI process required");
+            println!("PASS signed real native GUI handoff, bad={bad}, verified active tree + replay + original rollback");
+        }
+    }
+
+    #[test]#[ignore="spawned only by the power-interruption recovery fixture"]
+    fn fixture_recovery_child(){
+        let p=PathBuf::from(std::env::var_os("GT_TEST_CHILD_PLAN").expect("fixture recovery plan"));
+        let st=PathBuf::from(std::env::var_os("GT_TEST_CHILD_STATE").expect("fixture recovery state"));
+        recover_inner(p,OLD_VERSION,st).unwrap();
+    }
+    #[test]fn exact_signed_power_interruption_recovery(){
+        let Some(gui)=std::env::var_os("GT_NATIVE_FIXTURE_GUI")else{return};let gui=PathBuf::from(gui);
+        for promoted in [false,true]{
+            let t=tempfile::tempdir().unwrap();let parent=fs::canonicalize(t.path()).unwrap();let active=parent.join("installed");let st=parent.join("state");fs::create_dir(&st).unwrap();
+            let old=fixture_files(&gui,OLD_VERSION,false);fixture_write(&active,&old);
+            let work=tempfile::Builder::new().prefix(".gamestech-update-").tempdir_in(&parent).unwrap();let zip=work.path().join("update.zip");
+            let new=fixture_files(&gui,NEW_VERSION,false);let(envelope,v)=fixture_envelope_and_zip(&zip,&new);crate::update_auth::fixture_grant(&v).unwrap();
+            let candidate=u::extract_verified(&zip,&work.path().join("unpack"),&v).unwrap();
+            let nonce=random_nonce().unwrap();let(stage,backup,failed,journal)=pathnames(&parent,&nonce);
+            fs::rename(candidate,&stage).unwrap();fs::rename(&active,&backup).unwrap();
+            if promoted{fs::rename(&stage,&active).unwrap();}
+            f::atomic_write(&journal,&serde_json::to_vec_pretty(&serde_json::json!({"schema":1,"active":"installed","stage":stage.file_name().unwrap().to_str().unwrap(),"backup":backup.file_name().unwrap().to_str().unwrap(),"failed":failed.file_name().unwrap().to_str().unwrap(),"phase":if promoted{"promoted"}else{"prepared"}})).unwrap()).unwrap();
+            let plan=Plan{schema:1,active:active.clone(),platform:if cfg!(windows){"windows".into()}else{"linux".into()},parent_pid:0,nonce:nonce.clone(),old_tree_sha256:f::sha_bytes(&old.last().unwrap().1)};
+            let planfile=work.path().join("handoff.json");f::atomic_write(&planfile,&serde_json::to_vec_pretty(&plan).unwrap()).unwrap();f::atomic_write(&work.path().join("manifest.signed.json"),&envelope).unwrap();
+            let helper=work.path().join(if cfg!(windows){"update-helper.exe"}else{"update-helper"});let this=std::env::current_exe().unwrap();f::copy_atomic_verified(&this,&helper,&f::sha_file(&this).unwrap(),true).unwrap();
+            #[cfg(unix)] {use std::os::unix::fs::PermissionsExt;fs::set_permissions(&helper,fs::Permissions::from_mode(0o700)).unwrap();}
+            let result=Command::new(&helper).args(["--exact","update_handoff::tests::fixture_recovery_child","--ignored","--nocapture"]).env("GT_TEST_CHILD_PLAN",&planfile).env("GT_TEST_CHILD_STATE",&st).output().unwrap();
+            assert!(result.status.success(),"{}",String::from_utf8_lossy(&result.stdout));
+            u::verify_existing_tree(&active,OLD_VERSION,&plan.old_tree_sha256,LINUX,WINDOWS).unwrap();assert!(!journal.exists());assert_eq!(failed.exists(),promoted);
+            let marker=parent.join("restored.health");let token=random_nonce().unwrap();let mut child=Command::new(active.join(launcher(&plan.platform).unwrap())).current_dir(&active).env("GAMESTECH_UPDATE_HEALTH_PATH",&marker).env("GAMESTECH_UPDATE_HEALTH_TOKEN",&token).spawn().unwrap();
+            let result=healthy(&mut child,&marker,&token,Duration::from_secs(30));let _=child.kill();let _=child.wait();result.unwrap();
+            println!("PASS signed fixture power interruption at promoted={promoted}, recovery helper and actual restored GUI");
+        }
+    }
     #[test]fn nonce_and_paths_distinct(){let nonce=random_nonce().unwrap();assert!(valid_nonce(&nonce));assert_ne!(nonce,random_nonce().unwrap());let t=tempfile::tempdir().unwrap();let(s,b,f,j)=pathnames(t.path(),&nonce);assert_eq!([s,b,f,j].into_iter().collect::<std::collections::BTreeSet<_>>().len(),4);}
     #[test]fn live_gui_process_health_fixture(){let Some(exe)=std::env::var_os("GT_NATIVE_FIXTURE_GUI")else{return};let exe=PathBuf::from(exe);let t=tempfile::tempdir().unwrap();let marker=t.path().join("health");let token=random_nonce().unwrap();let mut child=Command::new(&exe).current_dir(exe.parent().unwrap()).env("GAMESTECH_UPDATE_HEALTH_PATH",&marker).env("GAMESTECH_UPDATE_HEALTH_TOKEN",&token).spawn().unwrap();let result=healthy(&mut child,&marker,&token,Duration::from_secs(20));let _=child.kill();let _=child.wait();result.unwrap();}
 }

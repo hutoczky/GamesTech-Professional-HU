@@ -71,6 +71,15 @@ pub fn authorize(v:&Verified)->Result<Authorized>{
         }
     }
 }
+#[cfg(test)]
+pub(crate) fn fixture_grant(v:&Verified)->Result<()> {
+    // Fixture-only simulated server response; actual grant verifier is unchanged.
+    let now=chrono::Utc::now().timestamp();
+    let g=Grant{url:v.manifest.asset.url.clone(),sha256:v.manifest.asset.sha256.clone(),sequence:v.manifest.sequence,expires_at:now+120};
+    grant_valid(&g,v,now)?;
+    let bad=Grant{sequence:g.sequence+1,..g};if grant_valid(&bad,v,now).is_ok(){bail!("Fixture grant substitution accepted")}
+    Ok(())
+}
 #[cfg(test)]mod tests{
     use super::*;
     #[test]fn device_origin_and_grant_binding(){

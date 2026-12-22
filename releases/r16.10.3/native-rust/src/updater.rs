@@ -159,7 +159,7 @@ pub fn verify_existing_tree(root:&Path,version:&str,tree_sha256:&str,linux:&str,
     for exe in [linux,windows]{if !f::checked_path(root,Path::new(exe))?.is_file(){bail!("A natív launcher hiányzik: {exe}")}}
     Ok(())
 }
-fn extract_verified(zip:&Path,stage:&Path,v:&Verified)->Result<PathBuf>{
+pub(crate) fn extract_verified(zip:&Path,stage:&Path,v:&Verified)->Result<PathBuf>{
     let a=&v.manifest.asset;
     if fs::metadata(zip)?.len()!=a.size||f::sha_file(zip)?!=a.sha256{bail!("Az ellenőrzött csomag megváltozott")}
     f::reject_links(stage)?;if stage.exists(){bail!("A staging mappa már létezik")}
