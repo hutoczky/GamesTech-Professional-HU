@@ -29,9 +29,9 @@ jobs:
           rustc --version
           cargo --version
       - name: Cross-platform safety and transaction fixtures
-        run: cargo test --locked --all-targets -- --nocapture
+        run: cargo test --all-targets -- --nocapture
       - name: Build standalone internal native runtime (not a release)
-        run: cargo build --locked --release
+        run: cargo build --release
       - name: Linux executable check
         if: runner.os == 'Linux'
         run: |

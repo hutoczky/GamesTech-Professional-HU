@@ -15,5 +15,8 @@ The exact current released ZIP is 202742573 bytes, SHA-256 `4e36dcfd1c28a3c14cc3
 - CLI commands fail closed for unmigrated modules. No production dispatch points to this binary.
 - Native CI must compile and test on Windows and Linux; no release/publish steps.
 
+## Signed updater (internal safety fixtures only)
+Pinned Ed25519 verification, bounded HTTPS redirects/download, replay and downgrade protection, exact signed size/digest, safe ZIP extraction and complete manifest hashes, journaled side-by-side swap/rollback; includes real signed ZIP + tamper fixtures. Internal update command fails closed before production promotion: actual GUI handoff, health token, authenticated route and secure production signing key still required. No private signing keys are stored in the repository.
+
 ## Remaining release-blocking work
 7DTD, Peripeteia, Starfield, Main Sequence Demo, Nomad Unity CRC and binary patch, Scrap translator/session/autoheal, Myst4 archive parser, Myst5/TLC nested scripts, optional local-AI and legacy standalone UI paths; complete all operation/guard/updater/diagnostic/restore/cancel parity. Verify already-native BeamNG, Elite, Crossout and preserve intentional AION2 lock. Replace all end-user Python invocation paths, including Linux updater; Windows Nomad/MainSeq and other runtime dispatch paths. Integrated graphical Frissítés button must call verified Rust signed updater with staged health/rollback. Production signing needs securely provisioned private CI key and pinned public key (never put a private key in source). Verify all 15 profile visuals/GUI integration, both native platforms, payload bytes, and website registered link only after all gates pass.

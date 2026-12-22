@@ -4,6 +4,7 @@ mod dune;
 mod build_guard;
 mod honeycomb;
 mod sub2;
+mod updater;
 use anyhow::{bail, Context, Result};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,6 +29,11 @@ fn run() -> Result<i32> {
             let action=args.get(1).context("Hiányzó build guard művelet")?;
             if args.len()!=8 { bail!("Használat: build-guard ACTION --id ID --game PATH --mode MODE"); }
             build_guard::run(action,&arg_value(&args,"--id")?,PathBuf::from(arg_value(&args,"--game")?),&arg_value(&args,"--mode")?)
+        },
+        Some("update") => {
+            if args.len()!=5 {bail!("Használat: update --root PATH --platform linux|windows");}
+            updater::prepare(PathBuf::from(arg_value(&args,"--root")?),&arg_value(&args,"--platform")?)?;
+            Ok(0)
         },
         Some(other) => bail!("A(z) {other} modul még nincs natívra átültetve; belső jelölt, nem telepítési kiadás."),
         None => bail!("Belső jelölt: dune / honeycomb / subnautica2 / build-guard / --version"),
