@@ -121,9 +121,83 @@ fn apply(st:&Path,g:&Path,m:&Path,p:&Plan,meta:Option<Vec<u8>>)->Result<()>{
 fn recover(st:&Path,g:&Path,m:&Path)->Result<()>{
     let list=st.join("native-paths.json");if list.exists(){let names:Vec<String>=serde_json::from_slice(&fs::read(&list)?)?;let mut t=vec![];for n in names{let(l,n)=n.split_once('/').context("Sérült Starfield tranzakciós terv")?;t.push(dest(g,m,l,n)?)}t.push(st.join("native-last.json"));f::recover(st,&t)?;f::remove_file_safe(&list)?;}Ok(())
 }
+fn augment_known_absent_core(p:&mut Plan,g:&Path,m:&Path,meta:&Backup,old_same:bool)->Result<()>{
+    for r in &meta.records{
+        if !["GameData","DocumentsData"].contains(&r.label.as_str())||(old_same&&r.label=="DocumentsData"){continue}
+        let n=rel(&r.rel)?;let Some(name)=n.strip_prefix("Interface/")else{continue};
+        if !CORE.contains(&name.to_ascii_lowercase().as_str()){continue}
+        let k=format!("{}/{}",r.label,n);
+        #[cfg(windows)] if p.keys().any(|s|s.eq_ignore_ascii_case(&k)){continue}
+        p.entry(k).or_insert((dest(g,m,&r.label,&n)?,None));
+    }Ok(())
+}
+fn before_record(b:&Path,r:&Rec)->Result<Option<Vec<u8>>>{if r.existed{Ok(Some(f::snapshot(&backup_path(b,&r.label,&r.rel)?)?.context("Hiányzó eredeti V8.5 mentés")?))}else{Ok(None)}}
+fn normalized_ini(v:&[u8])->Result<String>{let v=v.strip_prefix(&[0xef,0xbb,0xbf]).unwrap_or(v);Ok(std::str::from_utf8(v)?.replace("\r\n","\n").replace('\r',"\n").trim_end_matches('\n').to_owned())}
+fn known_ini(current:&Option<Vec<u8>>,before:&Option<Vec<u8>>)->Result<bool>{
+    if current==before{return Ok(true)}
+    let Some(now)=current else{return Ok(false)};
+    let base=match before{Some(v)=>normalized_ini(v)?,None=>String::new()};
+    let root=set_ini(&set_ini(&set_ini(&base,"General","sLanguage","en"),"Archive","bInvalidateOlderFiles","1"),"Archive","sResourceDataDirsFinal","");
+    let custom=set_ini(&set_ini(&set_ini(&base,"Archive","bInvalidateOlderFiles","1"),"Archive","sResourceDataDirsFinal",""),"General","sLanguage","en");
+    let actual=normalized_ini(now)?;Ok(actual==normalized_ini(root.as_bytes())?||actual==normalized_ini(custom.as_bytes())?)
+}
+fn migration_targets(st:&Path,g:&Path)->Vec<PathBuf>{vec![g.join("StarfieldCustom.ini"),g.join("StarfieldPrefs.ini"),st.join("baseline_backup.txt")]}
+fn recover_v85(st:&Path,g:&Path)->Result<()>{f::recover(&st.join("native-v85-migration"),&migration_targets(st,g))}
+fn migrate_v85(st:&Path,g:&Path,m:&Path,c:&Path,ma:&Payload,b:&Path,old:&Backup)->Result<()>{
+    let gs=f::path_string(g)?;let ms=f::path_string(m)?;
+    if old.game!=gs||old.my_games!=gs||gs==ms{bail!("Eltérő régi Starfield mentés; nincs automatikus migráció")}
+    // Only the positively identified last same-path installation is eligible. A later
+    // unknown Documents install could have already changed the new user's baseline.
+    let last:serde_json::Value=serde_json::from_slice(&fs::read(st.join("last_install.json"))?)?;
+    if last["game"].as_str()!=Some(gs.as_str())||last["my_games"].as_str()!=Some(gs.as_str()){bail!("A V8.5 azonos mappás utolsó telepítés nem igazolt")}
+    let mut records=BTreeMap::new();for r in &old.records{let k=format!("{}/{}",r.label,rel(&r.rel)?);if records.insert(k,r).is_some(){bail!("Ismételt V8.5 mentési rekord")}}
+    // Both old labels referenced the same Data directory and must contain equal originals.
+    for (k,r)in &records{if let Some(n)=k.strip_prefix("DocumentsData/"){let other=records.get(&format!("GameData/{n}")).context("Hiányzó azonos V8.5 GameData rekord")?;if before_record(b,r)?!=before_record(b,other)?{bail!("Eltérő V8.5 kettős Data mentés")}}}
+    let mut wrong=vec![];for (label,n) in [("CustomIni","StarfieldCustom.ini"),("PrefsIni","StarfieldPrefs.ini")]{
+        let r=records.get(&format!("{label}/{n}")).context("Hiányzó V8.5 INI rekord")?;
+        let original=before_record(b,r)?;let current=f::snapshot(&f::checked_path(g,Path::new(n))?)?;
+        if !known_ini(&current,&original)?{bail!("V8.5 téves gyökér-INI külső változást tartalmaz: {n}; megőrizzük.")}
+        wrong.push(original);
+    }
+    let mut p=make_plan(g,m,c,ma)?;augment_known_absent_core(&mut p,g,m,old,true)?;
+    // Refuse to overwrite any old extra Data file that is not covered by the current
+    // known payload plan unless it is already byte-identical to its original.
+    for (k,r)in &records{if let Some(n)=k.strip_prefix("GameData/"){if !p.contains_key(k){
+        let now=f::snapshot(&f::checked_path(&g.join("Data"),Path::new(n))?)?;
+        if now!=before_record(b,r)?{bail!("Ismeretlen régi V8.5 extra fájl: {n}; minden mentés megőrizve.")}
+    }}}
+    let base=st.join("Backups");let draft=tempfile::Builder::new().prefix("native-v85-baseline-").tempdir_in(&base)?;let migrated=draft.path().to_owned();
+    let mut next=vec![];
+    for (k,(dst,desired))in &p{
+        let (label,n)=k.split_once('/').context("Hibás migrációs terv")?;
+        let current=f::snapshot(dst)?;
+        let original=if ["GameData","RootIni"].contains(&label){
+            if let Some(record)=records.get(k){
+                let prior=before_record(b,record)?;
+                let verified=if label=="RootIni"{known_ini(&current,&prior)?}else{current==prior||&current==desired};
+                if !verified{bail!("Ismeretlen V8.5 aktuális fájl: {k}; nincs módosítás.")}
+                prior
+            }else{
+                // No legacy backup for an already-translated path: original cannot be inferred.
+                if current.is_some()&&&current==desired{bail!("V8.5 eredeti mentés hiányzik: {k}")}
+                current
+            }
+        }else{current};
+        next.push(Rec{label:label.into(),rel:n.into(),existed:original.is_some()});
+        if let Some(bytes)=original{f::atomic_write(&backup_path(&migrated,label,n)?,&bytes)?}
+    }
+    let meta=Backup{game:gs,my_games:ms,records:next};f::atomic_write(&migrated.join("backup.json"),&serde_json::to_vec_pretty(&meta)?)?;
+    // The old baseline remains untouched and independently discoverable.
+    f::atomic_write(&migrated.join("legacy-source.txt"),f::path_string(b)?.as_bytes())?;
+    let migrated=draft.keep();wrong.push(Some(f::path_string(&migrated)?.into_bytes()));
+    let journal=st.join("native-v85-migration");f::reject_links(&journal)?;fs::create_dir_all(&journal)?;
+    f::transact(&journal,&migration_targets(st,g),&wrong)?;
+    println!("[OK] V8.5 téves My Games gyökér-INI-k ellenőrzött visszaállítása és eredeti mentés migráció. Régi és új mentés megőrizve.");
+    Ok(())
+}
 fn operate(action:&str,g:&Path,m:&Path,c:&Path,st:&Path)->Result<()>{
     valid_game(g)?;if nested(g,m){bail!("My Games nem lehet a játék könyvtára")}f::reject_links(m)?;
-    let ma=manifest(c)?;let _lock=f::state_lock(st)?;recover(st,g,m)?;
+    let ma=manifest(c)?;let _lock=f::state_lock(st)?;recover_v85(st,g)?;recover(st,g,m)?;
     if action=="diagnostics"{return verify(g,m,&ma)}
     if action=="restore"{
         let which=if st.join("baseline_backup.txt").exists(){"baseline_backup.txt"}else{"latest_backup.txt"};let (b,old)=read_backup(st,which)?;let p=restore_plan(g,m,&b,&old)?;
@@ -136,10 +210,13 @@ fn operate(action:&str,g:&Path,m:&Path,c:&Path,st:&Path)->Result<()>{
     if !["install","clean","repair","update"].contains(&action){bail!("Ismeretlen Starfield művelet")}
     // Never install over an incompatible legacy baseline: otherwise a successful install
     // would retain an unusable restore pointer. Preserve the existing V8.5 baseline.
-    if st.join("baseline_backup.txt").exists(){let (_,prior)=read_backup(st,"baseline_backup.txt")?;
-        if prior.game!=f::path_string(g)?||prior.my_games!=f::path_string(m)?{bail!("Régi vagy eltérő Starfield baseline (V8.5 game==MyGames is lehetséges); migráció szükséges, minden eredeti fájl és mentés változatlan.")}
+    if st.join("baseline_backup.txt").exists(){let (b,prior)=read_backup(st,"baseline_backup.txt")?;
+        if prior.game!=f::path_string(g)?||prior.my_games!=f::path_string(m)?{
+            migrate_v85(st,g,m,c,&ma,&b,&prior)?;
+        }
     }
-    let p=make_plan(g,m,c,&ma)?;
+    let mut p=make_plan(g,m,c,&ma)?;
+    if st.join("baseline_backup.txt").exists(){let (_,prior)=read_backup(st,"baseline_backup.txt")?;augment_known_absent_core(&mut p,g,m,&prior,false)?;}
     let b=backup(st,g,m,&p)?;
     let base=f::read_text(&st.join("baseline_backup.txt"))?;
     let installed=p.iter().map(|(k,(_,v))|(k.clone(),v.as_ref().map(|b|f::sha_bytes(b)))).collect();
@@ -153,6 +230,22 @@ pub fn run(action:&str,game:PathBuf,component:PathBuf,my_games:Option<PathBuf>)-
 }
 #[cfg(test)]mod tests{
     use super::*;
+    #[test]fn exact_v85_same_path_baseline_migration_and_foreign_ini_guard(){
+        let Some(c)=std::env::var_os("GT_NATIVE_FIXTURE_STARFIELD")else{return};let c=PathBuf::from(c);let d=tempfile::tempdir().unwrap();
+        let g=d.path().join("game");let m=d.path().join("Documents/My Games/Starfield");let st=d.path().join("state");fs::create_dir_all(g.join("Data/Interface")).unwrap();fs::create_dir_all(&m).unwrap();fs::create_dir_all(&st).unwrap();
+        fs::write(g.join("Starfield.exe"),b"fixture").unwrap();fs::write(g.join("Data/Interface/fonts_en.swf"),b"original font").unwrap();fs::write(g.join("Starfield.ini"),b"[General]\nsLanguage=de\n").unwrap();fs::write(g.join("StarfieldCustom.ini"),b"[Original]\nx=1\n").unwrap();
+        fs::write(m.join("StarfieldCustom.ini"),b"[ActualUser]\ny=2\n").unwrap();
+        let ma=manifest(&c).unwrap();let old_plan=make_plan(&g,&g,&c,&ma).unwrap();let old=backup(&st,&g,&g,&old_plan).unwrap();
+        // Simulate the known exact same-path legacy payload without invoking its old interpreter.
+        for(k,(path,v))in &old_plan{if k.starts_with("DocumentsData/"){continue}match v{Some(bytes)=>f::atomic_write(path,bytes).unwrap(),None=>f::remove_file_safe(path).unwrap()}}
+        f::atomic_write(&st.join("last_install.json"),&serde_json::to_vec_pretty(&serde_json::json!({"game":f::path_string(&g).unwrap(),"my_games":f::path_string(&g).unwrap(),"version":"V8.5 fixture"})).unwrap()).unwrap();
+        let wrong=g.join("StarfieldCustom.ini");let expected=fs::read(&wrong).unwrap();
+        fs::write(&wrong,b"foreign modification must survive").unwrap();assert!(operate("install",&g,&m,&c,&st).is_err());assert_eq!(fs::read(&wrong).unwrap(),b"foreign modification must survive");
+        assert_eq!(f::read_text(&st.join("baseline_backup.txt")).unwrap(),f::path_string(&old).unwrap());
+        fs::write(&wrong,&expected).unwrap();operate("install",&g,&m,&c,&st).unwrap();
+        assert_eq!(fs::read(&wrong).unwrap(),b"[Original]\nx=1\n");assert!(old.join("backup.json").is_file());assert_ne!(f::read_text(&st.join("baseline_backup.txt")).unwrap(),f::path_string(&old).unwrap());
+        operate("restore",&g,&m,&c,&st).unwrap();assert_eq!(fs::read(g.join("Data/Interface/fonts_en.swf")).unwrap(),b"original font");assert_eq!(fs::read(g.join("Starfield.ini")).unwrap(),b"[General]\nsLanguage=de\n");assert_eq!(fs::read(m.join("StarfieldCustom.ini")).unwrap(),b"[ActualUser]\ny=2\n");
+    }
     #[test]fn ini_preserves_other_and_dedupes(){let t=set_ini("[General]\nsLanguage=de\n sLanguage=fr\n[Other]\nfoo=bar","General","sLanguage","en");assert_eq!(t.matches("sLanguage=").count(),1);assert!(t.contains("sLanguage=en"));assert!(t.contains("foo=bar"))}
     #[test]fn exact_bundled_starfield_roundtrip(){let Some(c)=std::env::var_os("GT_NATIVE_FIXTURE_STARFIELD")else{return};let c=PathBuf::from(c);let d=tempfile::tempdir().unwrap();let g=d.path().join("game");let m=d.path().join("Documents/My Games/Starfield");let st=d.path().join("state");fs::create_dir_all(g.join("Data/Interface")).unwrap();fs::create_dir_all(&m).unwrap();fs::write(g.join("Starfield.exe"),b"fixture").unwrap();fs::write(g.join("Data/Interface/fonts_en.swf"),b"old font").unwrap();fs::write(g.join("Starfield.ini"),b"[General]\nsLanguage=de\n").unwrap();operate("install",&g,&m,&c,&st).unwrap();operate("diagnostics",&g,&m,&c,&st).unwrap();assert!(!g.join("Data/Interface/fonts_en.swf").exists());operate("restore",&g,&m,&c,&st).unwrap();assert_eq!(fs::read(g.join("Data/Interface/fonts_en.swf")).unwrap(),b"old font");assert_eq!(fs::read(g.join("Starfield.ini")).unwrap(),b"[General]\nsLanguage=de\n");}
 }

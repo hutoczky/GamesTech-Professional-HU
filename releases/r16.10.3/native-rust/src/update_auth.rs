@@ -52,19 +52,24 @@ impl Authorized{
 pub fn authorize(v:&Verified)->Result<Authorized>{
     let raw=option_env!("GAMESTECH_UPDATE_AUTH_ORIGIN").context("Központi HUB hitelesítés még nincs biztonságosan konfigurálva; nincs letöltés.")?;
     let origin=base(raw)?;
-    let d:Device=serde_json::from_value(post(&origin,"/v1/device/code",serde_json::json!({"client_id":"gamestech-hu-native","scope":"hub:update:download","sequence":v.manifest.sequence}),None)?)?;
-    let uri=device_valid(&d,&origin)?;
+    authorize_with(v,&origin,|path,payload,bearer|post(&origin,path,payload,bearer),launch_browser,|d|std::thread::sleep(d))
+}
+fn authorize_with<F,L,W>(v:&Verified,origin:&Url,mut send:F,mut launch:L,mut wait:W)->Result<Authorized>
+where F:FnMut(&str,serde_json::Value,Option<&str>)->Result<serde_json::Value>,L:FnMut(&Url)->Result<()>,W:FnMut(Duration){
+    let d:Device=serde_json::from_value(send("/v1/device/code",serde_json::json!({"client_id":"gamestech-hu-native","scope":"hub:update:download","sequence":v.manifest.sequence}),None)?)?;
+    let uri=device_valid(&d,origin)?;
     println!("[FRISSÍTÉS] Jelentkezz be a GamesTech oldalon; ellenőrző kód: {}",d.user_code);
-    launch_browser(&uri)?;
+    launch(&uri)?;
     let start=Instant::now();
     loop{
         if crate::CANCELLED.load(Ordering::SeqCst){bail!("Megszakított bejelentkezés")}
         if start.elapsed()>Duration::from_secs(d.expires_in){bail!("A HUB bejelentkezési kérés lejárt.")}
-        std::thread::sleep(Duration::from_secs(d.interval));
-        let p:Poll=serde_json::from_value(post(&origin,"/v1/device/token",serde_json::json!({"client_id":"gamestech-hu-native","device_code":d.device_code}),None)?)?;
+        wait(Duration::from_secs(d.interval));
+        if crate::CANCELLED.load(Ordering::SeqCst)||start.elapsed()>Duration::from_secs(d.expires_in){bail!("Megszakított vagy lejárt HUB bejelentkezés")}
+        let p:Poll=serde_json::from_value(send("/v1/device/token",serde_json::json!({"client_id":"gamestech-hu-native","device_code":d.device_code}),None)?)?;
         match p.status.as_str(){
             "authorization_pending"=>continue,
-            "authorized"=>{let t=p.access_token.context("Hiányzó HUB hozzáférési token")?;let g:Grant=serde_json::from_value(post(&origin,"/v1/hub/update/grant",serde_json::json!({"sequence":v.manifest.sequence,"sha256":v.manifest.asset.sha256}),Some(&t))?)?;
+            "authorized"=>{let t=p.access_token.context("Hiányzó HUB hozzáférési token")?;if !token(&t){bail!("Érvénytelen HUB hozzáférési token")};let g:Grant=serde_json::from_value(send("/v1/hub/update/grant",serde_json::json!({"sequence":v.manifest.sequence,"sha256":v.manifest.asset.sha256}),Some(&t))?)?;
                 grant_valid(&g,v,chrono::Utc::now().timestamp())?;println!("[OK] Regisztrált HUB hozzáférés ellenőrizve.");return Ok(Authorized{url:g.url,sha:g.sha256,sequence:g.sequence,expires_at:g.expires_at})}
             "denied"|"expired"=>bail!("A HUB bejelentkezés elutasítva vagy lejárt"),
             _=>bail!("Ismeretlen HUB hitelesítési állapot")
@@ -82,6 +87,25 @@ pub(crate) fn fixture_grant(v:&Verified)->Result<()> {
 }
 #[cfg(test)]mod tests{
     use super::*;
+    #[test]fn complete_device_flow_fixture_and_denial(){
+        let origin=base("https://example.test/").unwrap();
+        let v=Verified{manifest:crate::updater::Manifest{schema:1,channel:"stable".into(),sequence:4,version:"2.0.34-r16.10-4".into(),issued_at:100,expires_at:200,published:true,auth_required:true,asset:crate::updater::Asset{url:"https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/tag/file.zip".into(),sha256:"a".repeat(64),tree_sha256:"c".repeat(64),size:1,unpacked_size:1,archive_root:"HUB".into(),launcher_linux:"hub-linux".into(),launcher_windows:"hub.exe".into()}},digest:"b".repeat(64)};
+        for denied in [false,true]{
+            let mut calls=vec![];let mut polls=0;let mut launch_count=0;let access="t".repeat(32);let device="d".repeat(32);
+            let result=authorize_with(&v,&origin,|path,payload,bearer|{
+                calls.push(path.to_owned());
+                match path{
+                    "/v1/device/code"=>{assert!(bearer.is_none());assert_eq!(payload["scope"],"hub:update:download");assert_eq!(payload["sequence"],4);Ok(serde_json::json!({"device_code":device,"user_code":"ABC-123","verification_uri":"https://example.test/device","expires_in":120,"interval":2}))}
+                    "/v1/device/token"=>{assert!(bearer.is_none());assert_eq!(payload["device_code"],device);polls+=1;Ok(if polls==1{serde_json::json!({"status":"authorization_pending","access_token":null})}else if denied{serde_json::json!({"status":"denied","access_token":null})}else{serde_json::json!({"status":"authorized","access_token":access})})}
+                    "/v1/hub/update/grant"=>{assert!(!denied);assert_eq!(bearer,Some(access.as_str()));assert_eq!(payload["sequence"],4);assert_eq!(payload["sha256"],v.manifest.asset.sha256);Ok(serde_json::json!({"url":v.manifest.asset.url,"sha256":v.manifest.asset.sha256,"sequence":4,"expires_at":chrono::Utc::now().timestamp()+120}))}
+                    _=>bail!("Unexpected fixture endpoint")
+                }
+            },|uri|{assert_eq!(uri.origin(),origin.origin());launch_count+=1;Ok(())},|d|assert_eq!(d,Duration::from_secs(2)));
+            assert_eq!(polls,2);assert_eq!(launch_count,1);
+            if denied{assert!(result.is_err());assert_eq!(calls.len(),3)}else{result.unwrap().check(&v).unwrap();assert_eq!(calls.len(),4)}
+        }
+        println!("PASS native complete device-flow state machine and denial using synthetic auth transport; production service remains unconfigured.");
+    }
     #[test]fn device_origin_and_grant_binding(){
         let origin=base("https://example.test/").unwrap();
         let d=Device{device_code:"a".repeat(32),user_code:"ABC-123".into(),verification_uri:"https://example.test/device".into(),expires_in:120,interval:3};assert!(device_valid(&d,&origin).is_ok());
