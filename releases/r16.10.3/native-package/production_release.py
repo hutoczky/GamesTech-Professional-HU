@@ -19,6 +19,7 @@ def config():
     if not re.fullmatch(r"[a-f0-9]{64}",key) or key=="0"*64:raise ValueError("Missing or invalid production public key")
     origin=urllib.parse.urlsplit(raw)
     if origin.scheme!="https" or origin.netloc!=origin.hostname or not origin.hostname or not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?",origin.hostname) or "." not in origin.hostname or origin.path or origin.query or origin.fragment or origin.hostname.endswith((".invalid",".localhost",".test",".example")):raise ValueError("Missing or invalid central HTTPS origin (exact origin, no slash)")
+    if origin.hostname.endswith(".chatgpt.site") and raw!="https://gamestech-hu-auth.solidguppy512.chatgpt.site":raise ValueError("Unapproved managed authentication origin")
     seq=os.environ.get("GAMESTECH_UPDATE_CURRENT_SEQUENCE","")
     ver=os.environ.get("GAMESTECH_UPDATE_CURRENT_VERSION","")
     if seq!="3" or ver!=VERSION:raise ValueError("R16.10.3 needs exact new stable version/sequence 3")

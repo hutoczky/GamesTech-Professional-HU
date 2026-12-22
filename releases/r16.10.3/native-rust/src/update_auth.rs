@@ -8,6 +8,8 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration,Instant};
 use url::Url;
 use crate::updater::Verified;
+const MANAGED_AUTH_ORIGIN:&str="https://gamestech-hu-auth.solidguppy512.chatgpt.site";
+const GRANT_PATH:&str="/v1/hub/update/grant";
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Device{device_code:String,user_code:String,verification_uri:String,expires_in:u64,interval:u64}
@@ -18,7 +20,29 @@ struct Poll{status:String,access_token:Option<String>}
 #[serde(deny_unknown_fields)]
 struct Grant{url:String,sha256:String,sequence:u64,expires_at:i64}
 fn token(s:&str)->bool{(20..=512).contains(&s.len())&&s.bytes().all(|c|c.is_ascii_alphanumeric()||matches!(c,b'-'|b'_'|b'.'|b'~'))}
-pub(crate) fn base(raw:&str)->Result<Url>{let u=Url::parse(raw)?;if u.scheme()!="https"||!u.username().is_empty()||u.password().is_some()||u.port().is_some()||u.query().is_some()||u.fragment().is_some()||u.path()!="/"{bail!("Érvénytelen központi hitelesítési origin")};Ok(u)}
+pub(crate) fn base(raw:&str)->Result<Url>{
+    let u=Url::parse(raw)?;
+    if u.scheme()!="https"||!u.username().is_empty()||u.password().is_some()||u.port().is_some()||u.query().is_some()||u.fragment().is_some()||u.path()!="/"{bail!("Érvénytelen központi hitelesítési origin")}
+    // Other managed Sites are never accepted as this dedicated account service.
+    if u.host_str().is_some_and(|host|host.ends_with(".chatgpt.site"))&&u.origin().ascii_serialization()!=MANAGED_AUTH_ORIGIN{bail!("Nem ellenőrzött kezelt HUB hitelesítési origin")}
+    Ok(u)
+}
+/// Only the exact managed Sites grant route uses the dedicated app header.
+/// The platform consumes its own Authorization header; never send both or retry
+/// with an alternate header after a denial. Direct owner-pinned HTTPS remains compatible.
+fn grant_auth_header(origin:&Url,path:&str,bearer:Option<&str>)->Result<Option<(&'static str,String)>>{
+    match (path,bearer){
+        (GRANT_PATH,Some(t))=>{
+            if !token(t){bail!("Érvénytelen HUB hozzáférési token")}
+            let managed=origin.origin().ascii_serialization()==MANAGED_AUTH_ORIGIN;
+            if managed&&(t.len()!=64||!t.bytes().all(|c|c.is_ascii_digit()||matches!(c,b'a'..=b'f'))){bail!("Érvénytelen kezelt HUB hozzáférési token")}
+            Ok(Some((if managed{"X-GamesTech-Grant"}else{"Authorization"},format!("Bearer {t}"))))
+        }
+        (GRANT_PATH,None)=>bail!("Hiányzó HUB hozzáférési token"),
+        ("/v1/device/code"|"/v1/device/token",None)=>Ok(None),
+        _=>bail!("Nem engedélyezett HUB hitelesítési header/endpoint páros")
+    }
+}
 fn device_valid(d:&Device,origin:&Url)->Result<Url>{
     if !token(&d.device_code)||d.user_code.len()<4||d.user_code.len()>20||!d.user_code.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'-')||!(30..=600).contains(&d.expires_in)||!(2..=30).contains(&d.interval){bail!("Érvénytelen HUB hitelesítési kihívás")}
     let uri=Url::parse(&d.verification_uri)?;
@@ -34,7 +58,7 @@ fn post(origin:&Url,path:&str,payload:serde_json::Value,bearer:Option<&str>)->Re
     let u=origin.join(path)?;
     let agent=ureq::AgentBuilder::new().redirects(0).timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(15)).build();
     let mut req=agent.post(u.as_str()).set("Content-Type","application/json").set("Cache-Control","no-store").set("User-Agent","GamesTech-HU-Native-Updater/1");
-    if let Some(t)=bearer{if !token(t){bail!("Érvénytelen HUB hozzáférési token")};req=req.set("Authorization",&format!("Bearer {t}"));}
+    if let Some((header,value))=grant_auth_header(origin,path,bearer)?{req=req.set(header,&value);}
     let result=req.send_string(&serde_json::to_string(&payload)?);
     let response=match result{Ok(r)=>r,Err(ureq::Error::Status(_,r))=>r,Err(_)=>bail!("Központi HUB hitelesítési kapcsolat sikertelen")};
     if response.status()!=200{bail!("A központi HUB hitelesítés nem engedélyezte a műveletet (HTTP {}).",response.status())}
@@ -108,6 +132,34 @@ pub(crate) fn fixture_grant(v:&Verified)->Result<()> {
             if denied{assert!(result.is_err());assert_eq!(calls.len(),3)}else{result.unwrap().check(&v).unwrap();assert_eq!(calls.len(),4)}
         }
         println!("PASS native complete device-flow state machine and denial using synthetic auth transport; production service remains unconfigured.");
+    }
+    #[test]fn exact_managed_grant_header_and_direct_compatibility(){
+        let managed=base(MANAGED_AUTH_ORIGIN).unwrap();
+        let direct=base("https://gamestech-hu-auth.owner.workers.dev").unwrap();
+        let custom=base("https://auth.example.test").unwrap();
+        let t="a".repeat(64);let value=format!("Bearer {t}");
+        assert_eq!(grant_auth_header(&managed,GRANT_PATH,Some(&t)).unwrap(),Some(("X-GamesTech-Grant",value.clone())));
+        for origin in [&direct,&custom]{
+            assert_eq!(grant_auth_header(origin,GRANT_PATH,Some(&t)).unwrap(),Some(("Authorization",value.clone())));
+            assert!(grant_auth_header(origin,GRANT_PATH,Some(&"t".repeat(32))).is_ok());
+        }
+        for origin in [&managed,&direct,&custom]{
+            for path in ["/v1/device/code","/v1/device/token"]{
+                assert_eq!(grant_auth_header(origin,path,None).unwrap(),None);
+                assert!(grant_auth_header(origin,path,Some(&t)).is_err());
+            }
+            assert!(grant_auth_header(origin,GRANT_PATH,None).is_err());
+            assert!(grant_auth_header(origin,"/v1/hub/update/grant/extra",Some(&t)).is_err());
+        }
+        for invalid in ["A".repeat(64),"g".repeat(64),"a".repeat(63),format!("{}\r\nAuthorization: x","a".repeat(64))]{
+            assert!(grant_auth_header(&managed,GRANT_PATH,Some(&invalid)).is_err());
+        }
+        for invalid in ["https://other.solidguppy512.chatgpt.site","https://gamestech-hu-auth.solidguppy512.chatgpt.site.evil.test/device","http://gamestech-hu-auth.solidguppy512.chatgpt.site","https://gamestech-hu-auth.solidguppy512.chatgpt.site/?query=evil","https://gamestech-hu-auth.solidguppy512.chatgpt.site:444","https://evil@gamestech-hu-auth.solidguppy512.chatgpt.site"]{
+            assert!(base(invalid).is_err());
+        }
+        // Source mock proves the managed header and legacy direct header are exclusive;
+        // post() sends the selected header once with redirects disabled and no fallback.
+        println!("PASS exact managed grant header, direct compatibility, no device-route bearer or fallback");
     }
     #[test]fn device_origin_and_grant_binding(){
         let origin=base("https://example.test/").unwrap();
