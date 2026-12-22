@@ -1057,3 +1057,20 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .support-qr { width:min(100%,260px); justify-self:center; }
   .support-secondary { align-items:flex-start; flex-direction:column; }
 }
+
+/* Local recovery actions and read-only recovery key. */
+.modal-body button[data-auth-choice="forgot-password"],
+.modal-body button[data-auth-choice="recovery-key"] {
+  width: 100%; min-height: 44px; margin: .25rem 0;
+  padding: .65rem .85rem; border: 1px solid rgba(74,187,222,.35);
+  border-radius: 12px; cursor: pointer; font-weight: 650;
+}
+.modal-body button[data-auth-choice="forgot-password"]:hover,
+.modal-body button[data-auth-choice="recovery-key"]:hover {
+  color: #e5fbff !important; border-color: #69d6f3 !important;
+}
+.modal-body button[data-auth-choice="forgot-password"]:focus-visible,
+.modal-body button[data-auth-choice="recovery-key"]:focus-visible {
+  outline: 2px solid #8eeeff; outline-offset: 3px;
+}
+#new-recovery-key { font-family: ui-monospace, monospace; font-size: clamp(.74rem, 3vw, 1rem); letter-spacing: 0; min-width: 0; }

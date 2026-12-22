@@ -86,6 +86,9 @@
   const toast = document.querySelector('.toast');
   let toastTimer;
   let pendingProtectedUrl = '';
+  let pendingRecoveryKey = null; // Only a digest and account snapshot; never a plaintext key.
+  const recoveryFailure = 'A megadott adatokkal a jelszó nem állítható vissza. Ellenőrizd a korábban elmentett kulcsot.';
+
 
   const escapeHtml = (value = '') =>
     String(value).replace(/[&<>"']/g, ch => ({
@@ -108,8 +111,15 @@
     const account = getStoredAccount();
     if (!account) return null;
     const sessionEmail = sessionStorage.getItem(SESSION_KEY);
-    return sessionEmail === account.email ? account : null;
+    const expected = account.sessionRevision
+      ? JSON.stringify([account.email, account.sessionRevision])
+      : account.email;
+    return sessionEmail === expected ? account : null;
   };
+
+  const storeSession = (account) => sessionStorage.setItem(SESSION_KEY, account.sessionRevision
+    ? JSON.stringify([account.email, account.sessionRevision])
+    : account.email);
 
   const updateAccountUI = () => {
     const joinButton = document.querySelector('.top-join');
@@ -143,6 +153,26 @@
       .join('');
   };
 
+  // A local recovery key contains 128 random bits, shown only on the current
+  // authenticated browser. No mail is sent and no identity server is involved.
+  const randomHex = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    b => b.toString(16).padStart(2, '0')).join('');
+
+  const recoveryDigest = (key) => hashPassword('gamestech-local-recovery-v1:' + key);
+  const normalizeRecoveryKey = (value) => {
+    const raw = String(value || '').trim().toLowerCase();
+    if (!/^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{8}){3})$/.test(raw)) return '';
+    return raw.replace(/-/g, '');
+  };
+  const displayRecoveryKey = (key) => key.match(/.{8}/g).join('-').toUpperCase();
+  const sameAccount = (snapshot) => localStorage.getItem(MEMBER_KEY) === snapshot;
+  // Serialize recovery writes across same-origin tabs where Web Locks are
+  // supported. The synchronous compare-and-set also avoids stale async work.
+  const withMemberWrite = (action) => navigator.locks?.request
+    ? navigator.locks.request('gamestech-local-member-recovery-v1', action)
+    : Promise.resolve(action());
+  const validNewPassword = (value) => value.length >= 6 && value.length <= 128;
+
   const isValidEmail = (value) => {
     const email = String(value ?? '').trim();
     if (!email) return false;
@@ -161,6 +191,7 @@
   };
 
   const openModal = (heading, html, actionHtml = '', mode = '') => {
+    pendingRecoveryKey = null;
     title.textContent = heading;
     body.innerHTML = html;
     actions.innerHTML = actionHtml;
@@ -173,6 +204,9 @@
   };
 
   const closeModal = () => {
+    pendingRecoveryKey = null;
+    // Do not retain a revealed key or entered recovery credentials in a hidden modal.
+    body.querySelector('#recovery-activate-form, #recovery-key-form, #recovery-reset-form')?.remove();
     modal.classList.remove('open');
     modal.setAttribute('aria-hidden', 'true');
     document.body.style.overflow = '';
@@ -250,7 +284,12 @@
           '<span class="online-pill"><i></i> Bejelentkezve</span>' +
         '</div>' +
         '<div class="access-strip"><span>✓ Fordító HUB</span><span>✓ Letöltések</span><span>✓ Frissítések</span></div>' +
-        '<p class="auth-copy">A hozzáférés aktív ezen a böngészőn. A fordító HUB és a letöltések elérhetők.</p>',
+        '<p class="auth-copy">A hozzáférés aktív ezen a böngészőn. A fordító HUB és a letöltések elérhetők.</p>' +
+        '<div class="local-security-note"><span class="note-dot"></span><p>' +
+          (member.recoveryKeyHash ? 'Helyreállítási kulcs beállítva. Az új kulcs aktiválása érvényteleníti a régit.' : 'Állíts be egyszer használható helyreállítási kulcsot arra az esetre, ha elfelejted a jelszavad.') +
+        '</p></div>' +
+        '<button type="button" class="secondary-action" data-auth-choice="recovery-key">Helyreállítási kulcs ' +
+          (member.recoveryKeyHash ? 'cseréje' : 'létrehozása') + '</button>',
         (pendingProtectedUrl
           ? '<button type="button" class="primary continue-protected">Folytatás</button>'
           : '') +
@@ -301,7 +340,7 @@
         '</div>' +
         '<label class="consent-card consent-row"><input name="consent" type="checkbox" required><span><b>Helyi profil és felhasználási szabályok elfogadása</b><small>A fiókadatok ezen a böngészőn kerülnek tárolásra, és elfogadod a titoktartási és terjesztési szabályokat.</small></span></label>' +
         '<div class="rules-inline-wrap">' + rulesButton('Titoktartási és terjesztési szabályok megnyitása') + '</div>' +
-        '<div class="local-security-note"><span class="note-dot"></span><p>Ez a webes verzió helyi böngészőprofilt használ. A jelszó nem olvasható szövegként kerül mentésre.</p></div>' +
+        '<div class="local-security-note"><span class="note-dot"></span><p>Ez a webes verzió helyi böngészőprofilt használ. A jelszó nem olvasható szövegként kerül mentésre. Regisztráció után a fiókodnál hozz létre és ments el egy helyreállítási kulcsot.</p></div>' +
         '<p class="form-error" id="registration-error" role="alert"></p>' +
       '</form>',
       '<button type="button" class="back-auth secondary-action">← Vissza</button>' +
@@ -327,6 +366,7 @@
           '<div class="input-shell"><span class="input-mark">••</span><input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="Jelszó"><button class="password-toggle" type="button" data-toggle-password="login-password" aria-label="Jelszó megjelenítése">Mutat</button></div>' +
         '</div>' +
         '<div class="local-security-note"><span class="note-dot"></span><p>A belépés ezen a statikus verzión azon a böngészőn működik, ahol a regisztráció történt.</p></div>' +
+        '<button type="button" class="secondary-action" data-auth-choice="forgot-password">Elfelejtett jelszó</button>' +
         '<p class="form-error" id="login-error" role="alert"></p>' +
       '</form>',
       '<button type="button" class="back-auth secondary-action">← Vissza</button>' +
@@ -335,8 +375,63 @@
     );
   };
 
+  const openPasswordReset = () => {
+    openModal(
+      'Elfelejtett jelszó',
+      '<div class="auth-welcome compact"><span class="auth-kicker">HELYI HELYREÁLLÍTÁS</span>' +
+        '<p>A jelszó csak ezen a böngészőn, a korábban elmentett egyszer használható helyreállítási kulccsal módosítható. E-mailt nem küldünk. Kulcs nélkül az elfelejtett helyi jelszó nem állítható vissza.</p></div>' +
+      '<form id="recovery-reset-form" class="registration-form studio-form" novalidate>' +
+        '<div class="form-field"><label for="reset-email"><span>E-mail cím</span></label>' +
+        '<div class="input-shell"><span class="input-mark">@</span><input id="reset-email" name="email" type="email" autocomplete="email" required maxlength="120"></div></div>' +
+        '<div class="form-field"><label for="reset-key"><span>Helyreállítási kulcs</span><small>A korábban elmentett 32 hexadecimális karakterből álló kulcs.</small></label>' +
+        '<div class="input-shell"><span class="input-mark">••</span><input id="reset-key" name="key" type="password" autocomplete="off" spellcheck="false" maxlength="35" required placeholder="XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX"><button class="password-toggle" type="button" data-toggle-password="reset-key" aria-label="Kulcs megjelenítése">Mutat</button></div></div>' +
+        '<div class="form-field"><label for="reset-password"><span>Új jelszó</span><small>Minimum 6 karakter.</small></label>' +
+        '<div class="input-shell"><span class="input-mark">••</span><input id="reset-password" name="password" type="password" autocomplete="new-password" minlength="6" maxlength="128" required><button class="password-toggle" type="button" data-toggle-password="reset-password" aria-label="Jelszó megjelenítése">Mutat</button></div></div>' +
+        '<div class="form-field"><label for="reset-confirm"><span>Új jelszó megerősítése</span></label>' +
+        '<div class="input-shell"><span class="input-mark">••</span><input id="reset-confirm" name="confirm" type="password" autocomplete="new-password" minlength="6" maxlength="128" required></div></div>' +
+        '<p class="form-error" id="recovery-reset-error" role="alert"></p></form>',
+      '<button type="button" class="back-login secondary-action">← Belépés</button>' +
+      '<button type="submit" form="recovery-reset-form" class="primary auth-submit">Új jelszó beállítása <span>→</span></button>',
+      'auth-mode'
+    );
+  };
+
+  const openRecoveryKeySetup = () => {
+    if (!getMember()) { openLogin(); return; }
+    openModal(
+      'Helyreállítási kulcs',
+      '<div class="auth-welcome compact"><span class="auth-kicker">HELYI HELYREÁLLÍTÁS</span>' +
+        '<p>Igazold a jelenlegi jelszavadat. Ezután megjelenik egy új, egyszer használható kulcs. Csak az elmentését igazoló külön lépés után válik aktívvá, és csak ezen a böngészőn használható.</p></div>' +
+      '<form id="recovery-key-form" class="registration-form studio-form" novalidate>' +
+        '<div class="form-field"><label for="recovery-current-password"><span>Jelenlegi jelszó</span></label>' +
+        '<div class="input-shell"><span class="input-mark">••</span><input id="recovery-current-password" name="password" type="password" autocomplete="current-password" maxlength="128" required><button class="password-toggle" type="button" data-toggle-password="recovery-current-password" aria-label="Jelszó megjelenítése">Mutat</button></div></div>' +
+        '<p class="form-error" id="recovery-key-error" role="alert"></p></form>',
+      '<button type="button" class="back-auth secondary-action">← Fiók</button>' +
+      '<button type="submit" form="recovery-key-form" class="primary auth-submit">Kulcs előkészítése <span>→</span></button>',
+      'auth-mode'
+    );
+  };
+
+  const showRecoveryKey = (key, digest, snapshot) => {
+    openModal(
+      'Mentsd el a helyreállítási kulcsot',
+      '<div class="auth-welcome compact"><span class="auth-kicker">EGYSZER HASZNÁLHATÓ KULCS</span>' +
+        '<p>Tárold biztonságos helyen. Aktiválás után a kulcs szövege nem kérdezhető le. A régi kulcs csak az aktiváláskor válik érvénytelenné.</p></div>' +
+      '<form id="recovery-activate-form" class="registration-form studio-form" novalidate>' +
+        '<div class="form-field"><label for="new-recovery-key"><span>Új helyreállítási kulcs</span><small>Másold ki a kulcsot.</small></label>' +
+        '<div class="input-shell"><input id="new-recovery-key" type="text" readonly autocomplete="off" spellcheck="false" value="' + displayRecoveryKey(key) + '"></div></div>' +
+        '<label class="consent-card"><input name="saved" type="checkbox" required><span><b>Biztonságosan elmentettem a kulcsot.</b><small>Az aktiválással a korábban létrehozott kulcs érvénytelenné válik.</small></span></label>' +
+        '<p class="form-error" id="recovery-activate-error" role="alert"></p></form>',
+      '<button type="button" class="back-auth secondary-action">← Mégse</button>' +
+      '<button type="submit" form="recovery-activate-form" class="primary auth-submit">Kulcs aktiválása <span>→</span></button>',
+      'auth-mode'
+    );
+    pendingRecoveryKey = { digest, snapshot };
+  };
+
   const continueProtected = () => {
     if (!pendingProtectedUrl) return;
+    if (!getMember()) { openAccountGateway(pendingProtectedUrl); return; }
     const url = pendingProtectedUrl;
     pendingProtectedUrl = '';
     closeModal();
@@ -395,6 +490,13 @@
     if (authChoice) {
       if (authChoice.dataset.authChoice === 'register') openRegistration();
       if (authChoice.dataset.authChoice === 'login') openLogin();
+      if (authChoice.dataset.authChoice === 'forgot-password') openPasswordReset();
+      if (authChoice.dataset.authChoice === 'recovery-key') openRecoveryKeySetup();
+      return;
+    }
+
+    if (e.target.closest('.back-login')) {
+      openLogin();
       return;
     }
 
@@ -424,7 +526,139 @@
     form?.querySelector('.form-error') && (form.querySelector('.form-error').textContent = '');
   });
 
+  const withRecoveryForm = async (form, action) => {
+    if (form.dataset.busy) return;
+    form.dataset.busy = 'true';
+    const submit = actions.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      await action();
+    } catch {
+      if (form.isConnected && modal.classList.contains('open')) {
+        const error = form.querySelector('.form-error');
+        if (error) setFormError(form, error, 'A művelet nem sikerült. Próbáld újra.');
+      }
+    } finally {
+      delete form.dataset.busy;
+      if (submit) submit.disabled = false;
+    }
+  };
+
   modal.addEventListener('submit', async (e) => {
+    if (e.target.id === 'recovery-key-form') {
+      e.preventDefault();
+      const form = e.target;
+      await withRecoveryForm(form, async () => {
+        const error = form.querySelector('.form-error');
+        const snapshot = localStorage.getItem(MEMBER_KEY);
+        const account = getMember();
+        if (!account || !form.elements.password.value) {
+          setFormError(form, error, 'A jelenlegi jelszó ellenőrzése sikertelen.', 'password');
+          return;
+        }
+        const passwordHash = await hashPassword(form.elements.password.value);
+        if (!form.isConnected || !modal.classList.contains('open')) return;
+        if (passwordHash !== account.passwordHash || !sameAccount(snapshot) || !getMember()) {
+          setFormError(form, error, 'A jelenlegi jelszó ellenőrzése sikertelen.', 'password');
+          return;
+        }
+        const key = randomHex();
+        const digest = await recoveryDigest(key);
+        if (!form.isConnected || !modal.classList.contains('open') || !sameAccount(snapshot) || !getMember()) return;
+        showRecoveryKey(key, digest, snapshot);
+      });
+      return;
+    }
+
+    if (e.target.id === 'recovery-activate-form') {
+      e.preventDefault();
+      const form = e.target;
+      const error = form.querySelector('.form-error');
+      const pending = pendingRecoveryKey;
+      const account = getMember();
+      if (!form.elements.saved.checked) {
+        setFormError(form, error, 'Előbb mentsd el a kulcsot, majd jelöld be a megerősítést.');
+        return;
+      }
+      if (!pending || !account || !sameAccount(pending.snapshot)) {
+        setFormError(form, error, 'A fiók állapota megváltozott. Indítsd újra a kulcs létrehozását.');
+        return;
+      }
+      await withRecoveryForm(form, async () => {
+        const saved = await withMemberWrite(() => {
+          if (!form.isConnected || pendingRecoveryKey !== pending ||
+              !sameAccount(pending.snapshot) || !getMember()) return false;
+          localStorage.setItem(MEMBER_KEY, JSON.stringify({
+            ...account, recoveryKeyHash: pending.digest, recoveryCreatedAt: new Date().toISOString()
+          }));
+          return true;
+        });
+        if (!form.isConnected || !modal.classList.contains('open')) return;
+        if (!saved) {
+          setFormError(form, error, 'A fiók állapota megváltozott. Indítsd újra a kulcs létrehozását.');
+          return;
+        }
+        showToast('Helyreállítási kulcs aktiválva');
+        openAccountGateway(pendingProtectedUrl);
+      });
+      return;
+    }
+
+    if (e.target.id === 'recovery-reset-form') {
+      e.preventDefault();
+      const form = e.target;
+      await withRecoveryForm(form, async () => {
+        const error = form.querySelector('.form-error');
+        const email = form.elements.email.value.trim().toLowerCase();
+        const key = normalizeRecoveryKey(form.elements.key.value);
+        const password = form.elements.password.value;
+        if (!validNewPassword(password)) {
+          setFormError(form, error, 'A jelszó 6–128 karakter legyen.', 'password');
+          return;
+        }
+        if (password !== form.elements.confirm.value) {
+          setFormError(form, error, 'A két új jelszó nem egyezik.', 'confirm');
+          return;
+        }
+        const snapshot = localStorage.getItem(MEMBER_KEY);
+        const account = getStoredAccount();
+        const digest = await recoveryDigest(key || 'invalid-recovery-key');
+        if (!form.isConnected || !modal.classList.contains('open')) return;
+        if (!isValidEmail(email) || !key || !account || email !== account.email ||
+            !account.recoveryKeyHash || account.recoveryKeyHash !== digest || !sameAccount(snapshot)) {
+          setFormError(form, error, recoveryFailure);
+          return;
+        }
+        const passwordHash = await hashPassword(password);
+        if (!form.isConnected || !modal.classList.contains('open')) return;
+        if (!sameAccount(snapshot)) {
+          setFormError(form, error, recoveryFailure);
+          return;
+        }
+        // Persist the new password and consume the one-time key atomically
+        // in one storage record. Changing the session revision revokes old
+        // browser-tab session markers; no automatic sign-in or download.
+        const saved = await withMemberWrite(() => {
+          if (!form.isConnected || !modal.classList.contains('open') || !sameAccount(snapshot)) return false;
+          const { recoveryKeyHash, recoveryCreatedAt, ...rest } = account;
+          localStorage.setItem(MEMBER_KEY, JSON.stringify({
+            ...rest, passwordHash, sessionRevision: randomHex(), passwordChangedAt: new Date().toISOString()
+          }));
+          return true;
+        });
+        if (!form.isConnected || !modal.classList.contains('open')) return;
+        if (!saved) {
+          setFormError(form, error, recoveryFailure);
+          return;
+        }
+        sessionStorage.removeItem(SESSION_KEY);
+        updateAccountUI();
+        showToast('Új jelszó beállítva. Lépj be, majd hozz létre új kulcsot.');
+        openLogin();
+      });
+      return;
+    }
+
     if (e.target.id === 'registration-form') {
       e.preventDefault();
 
@@ -500,7 +734,7 @@
         return;
       }
 
-      sessionStorage.setItem(SESSION_KEY, account.email);
+      storeSession(account);
       updateAccountUI();
       showToast('Sikeres belépés');
       if (pendingProtectedUrl) {
@@ -640,5 +874,8 @@
     el.addEventListener('click', () => handlers[el.dataset.action]?.());
   });
 
+  window.addEventListener('storage', (event) => {
+    if (event.key === MEMBER_KEY || event.key === null) updateAccountUI();
+  });
   updateAccountUI();
 })();
