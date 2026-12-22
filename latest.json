@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "version": "2.0.34-r16.10-windows-responsive",
-  "file": "GamesTech_HU_Professional_HUB_R16.10_WINDOWS_LINUX.zip",
-  "url": "https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10/GamesTech_HU_Professional_HUB_R16.10_WINDOWS_LINUX.zip",
-  "sha256": "c39a0d8229b2c408cf745c4bb004490668c1c770ca561039b1db6bdfd8fe73ae",
-  "size": 202303872,
+  "version": "2.0.34-r16.10-1-title",
+  "file": "GamesTech_HU_Professional_HUB_R16.10.1_WINDOWS_LINUX.zip",
+  "url": "https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.1/GamesTech_HU_Professional_HUB_R16.10.1_WINDOWS_LINUX.zip",
+  "sha256": "12f45a0f042ec62eeea3d6c2841da9afa4c1d62f7c909d3d2310806e9c699f0e",
+  "size": 202299232,
   "windows_launcher": "GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe",
   "linux_launcher": "GamesTech_HU_Professional_Hub_V2.0.34_Linux",
-  "notes": "R16.10 • Windows + Linux • 15 játékprofil • Windows HUB válaszképességi javítása; natív Windows/Linux indítás ellenőrizve. BeamNG R99: 30 343 magyar rekord. A fordítás nem teljes; játékbeli teszt nem történt.",
+  "notes": "R16.10.1 • Windows + Linux • 15 játékprofil • Az ablak címsora R16.10.1, a régi Windows EXE-k elkülönítve. Natív indítás és válaszképesség ellenőrizve. BeamNG R99: 30 343 magyar rekord. A fordítás nem teljes; játékbeli teszt nem történt.",
   "published": true,
   "game_compatibility": {
     "dune_awakening": {
@@ -17,7 +17,7 @@
       "status": "preview_unverified_gameplay",
       "warning_hu": "Kizárólag Steam build 27415414. A Windowsos játékmappa-felismerés és a hibás build elutasítása ellenőrizve; játékbeli teszt nincs.",
       "tracker": "https://github.com/hutoczky/GamesTech-Professional-HU/issues/1",
-      "preview_version": "2.0.34-r16.10-windows-responsive",
+      "preview_version": "2.0.34-r16.10-1-title",
       "steam_buildid": "27415414",
       "supported_game_version": "1.6.05.0",
       "updated_source_records": 597
@@ -25,7 +25,7 @@
     "subnautica2": {
       "latest_game_version": "Tar Trek Hotfix 1",
       "steam_buildid": "26960618",
-      "preview_version": "2.0.34-r16.10-windows-responsive",
+      "preview_version": "2.0.34-r16.10-1-title",
       "status": "experimental_iostore_unverified_gameplay",
       "records": 7717,
       "mapped": 6627,
@@ -33,7 +33,7 @@
       "warning_hu": "R16.2 betöltési hiba javítási próbája; a játék akár nem is indulhat. Hiba esetén Visszaállítás. 6627/7717 feldolgozva; natív Windows- és játékbeli teszt még nincs."
     },
     "beamng_drive": {
-      "preview_version": "2.0.34-r16.10-windows-responsive",
+      "preview_version": "2.0.34-r16.10-1-title",
       "status": "preview_unverified_gameplay",
       "steam_buildid": "27318751",
       "records": 31623,

@@ -9,18 +9,18 @@
   const SESSION_KEY = 'gamestech_session_v1';
 
   // The published latest.json is the single release pointer.
-  // The R16.10 asset was independently verified before deployment. Keep that known-good public ZIP even if GitHub API is temporarily rate-limited.
-  const stableHubUrl = "https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10/GamesTech_HU_Professional_HUB_R16.10_WINDOWS_LINUX.zip";
+  // The R16.10.1 asset was independently verified before deployment. Keep that known-good public ZIP even if GitHub API is temporarily rate-limited.
+  const stableHubUrl = "https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.1/GamesTech_HU_Professional_HUB_R16.10.1_WINDOWS_LINUX.zip";
   let activeHubUrl = stableHubUrl;
-  let activeHubTitle = 'Professional Unified HUB R16.10';
-  let activeHubDescription = "R16.10 • Windows + Linux • 15 játékprofil • Windows HUB válaszképességi javítása; natív Windows/Linux indítás ellenőrizve. BeamNG R99: 30 343 magyar rekord. A fordítás nem teljes; játékbeli teszt nem történt.";
+  let activeHubTitle = 'Professional Unified HUB R16.10.1';
+  let activeHubDescription = "R16.10.1 • Windows + Linux • 15 játékprofil • Az ablak címsora R16.10.1, a régi Windows EXE-k elkülönítve. Natív indítás és válaszképesség ellenőrizve. BeamNG R99: 30 343 magyar rekord. A fordítás nem teljes; játékbeli teszt nem történt.";
   let activeDunePreview = true;
   let activeSub2Preview = true;
   let activeSub2IoStore = true;
   let activeBeamNGPreview = false;
   let activeBeamNG1692 = true;
-  // The website download and latest.json both point to the verified R16.10 release.
-  const webDownload1610 = {"version":"2.0.34-r16.10-windows-responsive","file":"GamesTech_HU_Professional_HUB_R16.10_WINDOWS_LINUX.zip","url":"https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10/GamesTech_HU_Professional_HUB_R16.10_WINDOWS_LINUX.zip","sha256":"c39a0d8229b2c408cf745c4bb004490668c1c770ca561039b1db6bdfd8fe73ae","size":202303872,"published":true,"preview":false,"notes":"R16.10 • Windows + Linux • 15 játékprofil • Windows HUB válaszképességi javítása; natív Windows/Linux indítás ellenőrizve. BeamNG R99: 30 343 magyar rekord. A fordítás nem teljes; játékbeli teszt nem történt."};
+  // The website download and latest.json both point to the verified R16.10.1 release.
+  const webDownload16101 = {"version":"2.0.34-r16.10-1-title","file":"GamesTech_HU_Professional_HUB_R16.10.1_WINDOWS_LINUX.zip","url":"https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.1/GamesTech_HU_Professional_HUB_R16.10.1_WINDOWS_LINUX.zip","sha256":"12f45a0f042ec62eeea3d6c2841da9afa4c1d62f7c909d3d2310806e9c699f0e","size":202299232,"published":true,"preview":false,"notes":"R16.10.1 • Windows + Linux • 15 játékprofil • Az ablak címsora R16.10.1, a régi Windows EXE-k elkülönítve. Natív indítás és válaszképesség ellenőrizve. BeamNG R99: 30 343 magyar rekord. A fordítás nem teljes; játékbeli teszt nem történt."};
 
   async function updateHubLinkWhenPublished(preferred = null) {
     try {
@@ -50,13 +50,13 @@
       if (!asset) return;
 
       const previous = activeHubUrl;
-      activeBeamNG1692 = latest.url === webDownload1610.url && !release.prerelease;
+      activeBeamNG1692 = latest.url === webDownload16101.url && !release.prerelease;
       activeHubUrl = latest.url;
       activeDunePreview = activeBeamNG1692 || ['2.0.34-r16.1-preview','2.0.34-r16.2-preview','2.0.34-r16.3-preview','2.0.34-r16.6-preview'].includes(latest.version) && latest.preview === true;
       activeBeamNGPreview = latest.version === '2.0.34-r16.6-preview' && latest.preview === true;
       activeSub2IoStore = activeBeamNG1692 || ['2.0.34-r16.3-preview','2.0.34-r16.6-preview'].includes(latest.version) && latest.preview === true;
       activeSub2Preview = (latest.version === '2.0.34-r16.2-preview' && latest.preview === true) || activeSub2IoStore;
-      activeHubTitle = activeBeamNG1692 ? 'Professional Unified HUB R16.10' : activeBeamNGPreview ? 'Professional Unified HUB R16.6 – BEAMNG ELŐZETES' : activeSub2IoStore ? 'Professional Unified HUB R16.3 – IOSTORE TESZT' : activeSub2Preview ? 'Professional Unified HUB R16.2 – ELŐZETES' : activeDunePreview ? 'Professional Unified HUB R16.1 – ELŐZETES' : (latest.version || '').includes('all-backends')
+      activeHubTitle = activeBeamNG1692 ? 'Professional Unified HUB R16.10.1' : activeBeamNGPreview ? 'Professional Unified HUB R16.6 – BEAMNG ELŐZETES' : activeSub2IoStore ? 'Professional Unified HUB R16.3 – IOSTORE TESZT' : activeSub2Preview ? 'Professional Unified HUB R16.2 – ELŐZETES' : activeDunePreview ? 'Professional Unified HUB R16.1 – ELŐZETES' : (latest.version || '').includes('all-backends')
         ? 'Professional Unified HUB R14.4 – All Backends Fix'
         : 'Professional Unified HUB ' + (latest.version || '– aktuális kiadás');
       activeHubDescription = String(latest.notes || 'Windows + Linux • grafikus GamesTech fordító').slice(0, 240);
@@ -75,7 +75,7 @@
       // No verifiable released asset: keep the stable public ZIP.
     }
   }
-  void updateHubLinkWhenPublished(webDownload1610).then(ready => {
+  void updateHubLinkWhenPublished(webDownload16101).then(ready => {
     if (!ready) return updateHubLinkWhenPublished();
   });
 
@@ -513,7 +513,7 @@
 
   const dunePreviewBody = () =>
     (activeBeamNG1692 ? '<p><strong>Dune: Awakening 1.6.05.0 – előzetes magyarítás.</strong></p>' : '<p><strong>Dune: Awakening 1.6.0.0 – előzetes magyarítás.</strong></p>') +
-    (activeBeamNG1692 ? '<p>Steam build: 27415414. A magyarítás a Windows/Linux R16.10 HUB-csomag része; eltérő buildre nem települ.</p>' : '<p>A korábbi előzetes csomag Steam buildje: 26983797.</p>') +
+    (activeBeamNG1692 ? '<p>Steam build: 27415414. A magyarítás a Windows/Linux R16.10.1 HUB-csomag része; eltérő buildre nem települ.</p>' : '<p>A korábbi előzetes csomag Steam buildje: 26983797.</p>') +
     '<p>A teljes játékbeli magyarítás és a tényleges játékbeli Windows-futtatás még nem igazolt. A HUB natív Windows válaszképességi tesztje sikerült.</p>' +
     (activeDunePreview
       ? '<p>Az ellenőrzött új HUB ZIP letölthető.</p>'
@@ -613,7 +613,7 @@
     ),
     'news-installer': () => openModal(
       'Új telepítő rendszer',
-      '<p>A Windows/Linux univerzális R16.10 telepítő külön kiadásként érhető el. Letöltéshez regisztráció szükséges.</p>',
+      '<p>A Windows/Linux univerzális R16.10.1 telepítő külön kiadásként érhető el. Letöltéshez regisztráció szükséges.</p>',
       downloadActions()
     ),
     language: () => showToast('Magyar nyelv aktív'),
