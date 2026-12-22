@@ -38,7 +38,7 @@ static Game games[MAXG] = {
  {"myst5","Myst V: End of Ages","V2.2 PROFESSIONAL","","dat"},
  {"7dtd","7 Days to Die","V3.2 PROFESSIONAL","251570","7DaysToDie.exe"},
  {"peripeteia","Peripeteia","V1.3 PROFESSIONAL","1437760","Peripeteia.exe"},
- {"elite","Elite Dangerous","V1.2 STUDIO QA","359320","Products"},
+ {"elite","Elite Dangerous","V1.2 • ÖRÖKÖLT","359320","Products"},
  {"aion2","AION 2","V0.1 / ZÁROLVA","3393110","Aion2/Content"},
  {"nomad","Nomad Drive","V3 / 1307 SOR","2223980","Nomad Drive.exe"},
  {"mainseq","Main Sequence Demo","V1.1 / 1439 SOR","3640620","Windows/MainSequence/Content/Paks"},
@@ -258,7 +258,7 @@ static void loadpaths(){char file[PATH_MAX];statefile(file,sizeof file);FILE* f=
 static void status(const char* a,const char* b){snprintf(status_line,sizeof status_line,"%s",a);snprintf(detail_line,sizeof detail_line,"%s",b);cleanline(status_line);cleanline(detail_line);}
 typedef struct{int idx;unsigned int accent;const char *theme,*note;} VisualCard;
 static const VisualCard visual_cards[]={
- {10,0x68bfff,"ŰRREPÜLÉS • FELFEDEZÉS","V1.2 STUDIO QA"},
+ {10,0x68bfff,"ŰRREPÜLÉS • FELFEDEZÉS","V1.2 • ÖRÖKÖLT"},
  {12,0xffbc62,"LAKÓAUTÓ • UTAZÁS • TÚLÉLÉS","V3 • 1307 magyar sor"},
  {14,0xffa64c,"JÁRMŰVEK • PÁLYÁK • SZIMULÁCIÓ","R99 • 30 343 magyar rekord (részleges)"}
 };
@@ -291,8 +291,8 @@ static void render_visual_card(const VisualCard *v){
  rectscale(367,287,389,39,0x07131e,v->accent);textfit(379,312,v->note,365,0xffffff,f_small);
  textfit(367,361,v->theme,403,0xffffff,f_small);
  linescale(367,385,755,385,0x29617a);
- textfit(367,421,"Windows / Linux",405,0xc3e8f2,f_title);
- textfit(367,450,"Ellenőrizhető telepítés és visszaállítás",405,0x9ec9da,f_small);
+ textfit(367,421,selected==10?"Windows / Linux (Wine/Proton)":"Windows / Linux",405,0xc3e8f2,f_title);
+ textfit(367,450,selected==10?"Beágyazott Python 3.11 • kivétel":"Ellenőrizhető telepítés és visszaállítás",405,0x9ec9da,f_small);
  textfit(367,495,"KÖZÖSSÉGI FORDÍTÁS",405,v->accent,f_small);
  rectscale(802,134,697,396,0x04101a,0x28586e);fit_image(&hero,808,140,685,384);frameaccent(802,134,697,396,v->accent);
  if(!hero.pixels)textfit(875,340,"Játékkép nem érhető el",580,0xaec6d4,f_title);

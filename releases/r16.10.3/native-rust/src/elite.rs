@@ -1,0 +1,79 @@
+//! Isolated compatibility adapter for the explicitly approved, unchanged Elite
+//! third-party executable. This is the only embedded interpreter exception.
+use anyhow::{bail,Context,Result};
+use std::fs;
+use std::path::{Path,PathBuf};
+use std::process::Command;
+use crate::fs_tx as f;
+const EXE:&str="Elite_Dangerous_Magyar.exe";
+const HASH:&str="e2c786635651cf88a18963e8bc20353fc96866601eabce716762b07064688d20";
+const DATA:[(&str,&str);4]=[
+("elite-dangerous-odyssey-64/TRANSLATED.txt","299f90d1c4885befd3aa56730d83fa26796f2290c2196e70621fea729fc95948"),
+("elite-dangerous-odyssey-64/ORIGINAL.txt","e2f031148180ffe491f1be4a270431bafd477793e486f77c075516e8729d0fa4"),
+("elite-dangerous-64/TRANSLATED.txt","ac015a03552534758c6daa50e043c4eb90f471cbbb6745dc0638823c41a09a6c"),
+("elite-dangerous-64/ORIGINAL.txt","ca1c775cf739605cb7edac9ea1210f2bd65febbb73c47eb8d63bb7873f3d0a66")];
+pub fn verify(c:&Path)->Result<PathBuf>{
+    let p=f::checked_path(c,Path::new(EXE))?;if f::sha_file(&p)?!=HASH{bail!("Elite legacy executable SHA-256 eltérés")}
+    for(n,h)in DATA{let p=f::checked_path(&c.join("data"),Path::new(n))?;if f::sha_file(&p)?!=h{bail!("Elite fordítási adat SHA-256 eltérés: {n}")}}
+    Ok(p)
+}
+fn mode(action:&str)->Result<&'static str>{match action{"install"=>Ok("patch"),"diagnostics"=>Ok("status"),"restore"=>Ok("restore"),_=>bail!("Ismeretlen Elite művelet")}}
+#[cfg(unix)]fn winpath(p:&Path)->Result<String>{let s=f::path_string(p)?;if !s.starts_with('/')||s.contains('\\'){bail!("Érvénytelen Wine játékútvonal")}Ok(format!("Z:{}",s.replace('/',"\\")))}
+fn args(action:&str,g:&Path,d:&Path,b:&Path)->Result<Vec<String>>{
+    #[cfg(windows)] let path=|p:&Path|f::path_string(p);
+    #[cfg(unix)] let path=|p:&Path|winpath(p);
+    Ok(vec![mode(action)?.into(),"--game".into(),path(g)?,"--dir".into(),path(d)?,"--backup".into(),path(b)?,"--yes".into()])
+}
+#[cfg(unix)]
+fn executable(name:&str)->Option<PathBuf>{use std::os::unix::fs::PermissionsExt;std::env::var_os("PATH").into_iter().flat_map(|v|std::env::split_paths(&v).collect::<Vec<_>>()).map(|p|p.join(name)).find(|x|fs::metadata(x).is_ok_and(|m|m.is_file()&&m.permissions().mode()&0o111!=0))}
+#[cfg(unix)]
+fn runtime(exe:&Path,prefix:&Path,home:&Path)->Result<Command>{
+    if let Some(w)=executable("wine64").or_else(||executable("wine")){
+        let mut c=Command::new(w);c.arg(exe).env("WINEPREFIX",prefix).env("WINEDEBUG","-all");return Ok(c)
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let mut candidates=vec![];
+    for (root,filter) in [(home.join(".local/share/Steam/steamapps/common"),true),(home.join(".steam/root/steamapps/common"),true),(home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common"),true),(home.join(".steam/root/compatibilitytools.d"),false),(home.join(".local/share/Steam/compatibilitytools.d"),false)]{
+        let mut p=vec![];if let Ok(it)=fs::read_dir(root){for e in it.flatten().take(500){if filter&&!e.file_name().to_string_lossy().starts_with("Proton"){continue}let path=e.path().join("proton");if fs::metadata(&path).is_ok_and(|m|m.is_file()&&m.permissions().mode()&0o111!=0){p.push(path)}}}p.sort();candidates.extend(p);
+    }
+    let proton=candidates.pop().context("Wine/Proton nem található. Az Elite örökölt patcheréhez Steam Proton vagy Wine szükséges.")?;
+    let steamroot=if home.join(".local/share/Steam").is_dir(){home.join(".local/share/Steam")}else{home.join(".steam/root")};
+    let compat=prefix.join("proton");f::reject_links(&compat)?;fs::create_dir_all(&compat)?;
+    let mut c=Command::new(proton);c.arg("run").arg(exe).env("STEAM_COMPAT_CLIENT_INSTALL_PATH",steamroot).env("STEAM_COMPAT_DATA_PATH",compat).env("PROTON_LOG","0");Ok(c)
+}
+pub fn run(action:&str,game:PathBuf,component:PathBuf)->Result<()>{
+    let g=fs::canonicalize(game)?;let c=fs::canonicalize(component)?;
+    if !f::checked_path(&g,Path::new("EDLaunch.exe"))?.is_file()||!f::checked_path(&g,Path::new("Products"))?.is_dir(){bail!("Nem Elite Dangerous főmappa")}
+    let exe=verify(&c)?;let data=f::checked_path(&c,Path::new("data"))?;
+    #[cfg(windows)] let backup=PathBuf::from(std::env::var_os("LOCALAPPDATA").context("Hiányzó LOCALAPPDATA")?).join("GamesTech/EliteDangerousHU/Backups");
+    #[cfg(unix)] let home=PathBuf::from(std::env::var_os("HOME").context("Hiányzó HOME")?);
+    #[cfg(unix)] let backup=std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or(home.join(".local/share")).join("GamesTech/EliteDangerousHU/Backups");
+    f::reject_links(&backup)?;fs::create_dir_all(&backup)?;
+    let a=args(action,&g,&data,&backup)?;
+    #[cfg(windows)] let mut cmd={use std::os::windows::process::CommandExt;let mut c=Command::new(&exe);c.creation_flags(0x08000000);c};
+    #[cfg(unix)] let mut cmd={let prefix=std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or(home.join(".cache")).join("GamesTech/EliteDangerousHU/wineprefix");f::reject_links(&prefix)?;fs::create_dir_all(&prefix)?;runtime(&exe,&prefix,&home)?};
+    println!("[INFO] Elite Dangerous: változatlan örökölt patcher, saját beágyazott Python 3.11. Külön Python telepítés nem szükséges.");
+    // Preserve the exact existing CLI contract and the original backup directory.
+    // The opaque legacy patcher's operation is not claimed to be a native Rust transaction.
+    let status=cmd.args(a).current_dir(&c).env("PYTHONIOENCODING","utf-8").status()?;
+    if !status.success(){bail!("Elite legacy patcher hibakód: {:?}",status.code())}
+    if crate::CANCELLED.load(std::sync::atomic::Ordering::SeqCst){bail!("Elite művelet megszakítása kérve; ellenőrizd a korábbi mentést.")}
+    println!("[OK] Elite Dangerous {}",match action{"install"=>"Fordítás telepítve","restore"=>"eredeti állapot visszaállítva",_=>"állapotellenőrzés befejezve"});Ok(())
+}
+#[cfg(test)]mod tests{
+    use super::*;
+    #[test]fn exact_legacy_contract_and_four_data_hashes(){
+        let Some(c)=std::env::var_os("GT_NATIVE_FIXTURE_ELITE")else{return};let c=PathBuf::from(c);let p=verify(&c).unwrap();
+        let data=fs::canonicalize(c.join("data")).unwrap();let t=tempfile::tempdir().unwrap();let g=fs::canonicalize(t.path()).unwrap();
+        let a=args("install",&g,&data,&g).unwrap();assert_eq!(a[0],"patch");assert_eq!(a[1],"--game");assert_eq!(a[3],"--dir");assert_eq!(a[5],"--backup");assert_eq!(a[7],"--yes");
+        assert_eq!(mode("diagnostics").unwrap(),"status");assert_eq!(mode("restore").unwrap(),"restore");
+        #[cfg(unix)] assert!(a[2].starts_with("Z:\\"));
+        #[cfg(windows)] {
+            // Exact existing release executable, help only: does not touch any game installation.
+            let mut cmd=Command::new(p);use std::os::windows::process::CommandExt;cmd.creation_flags(0x08000000);
+            let out=cmd.arg("--help").current_dir(&c).output().unwrap();assert!(out.status.success(),"{}",String::from_utf8_lossy(&out.stderr));
+            let text=String::from_utf8_lossy(&out.stdout);assert!(text.contains("patch")&&text.contains("restore")&&text.contains("status"),"{text}");
+        }
+        #[cfg(unix)] {let _=p;}
+    }
+}

@@ -19,6 +19,7 @@ mod scrap_text;
 mod scrap_watch;
 mod planet;
 mod dispatch;
+mod elite;
 mod update_auth;
 mod update_handoff;
 use anyhow::{bail, Context, Result};

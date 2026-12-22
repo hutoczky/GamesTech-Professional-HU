@@ -219,7 +219,7 @@ fn recover_inner(plan_path:PathBuf,version:&str,state_root:PathBuf)->Result<()>{
         for bad in [false,true]{
             let t=tempfile::tempdir().unwrap();let parent=fs::canonicalize(t.path()).unwrap();let active=parent.join("installed");let st=parent.join("state");fs::create_dir(&st).unwrap();
             let old=fixture_files(&gui,OLD_VERSION,false);fixture_write(&active,&old);
-            let platform=if cfg!(windows){"windows"}else{"linux"};let marker=parent.join("old.health");let token=random_nonce().unwrap();
+            let platform=if cfg!(windows){"windows"}else{"linux"};let marker=parent.join("health");let token=random_nonce().unwrap();
             let mut child=Command::new(active.join(launcher(platform).unwrap())).current_dir(&active).env("GAMESTECH_UPDATE_HEALTH_PATH",&marker).env("GAMESTECH_UPDATE_HEALTH_TOKEN",&token).spawn().unwrap();
             let started=healthy(&mut child,&marker,&token,Duration::from_secs(30));if started.is_err(){let _=child.kill();let _=child.wait();started.unwrap();}
             let work=tempfile::Builder::new().prefix(".gamestech-update-").tempdir_in(&parent).unwrap();let zip=work.path().join("update.zip");
@@ -269,7 +269,7 @@ fn recover_inner(plan_path:PathBuf,version:&str,state_root:PathBuf)->Result<()>{
             let result=Command::new(&helper).args(["--exact","update_handoff::tests::fixture_recovery_child","--ignored","--nocapture"]).env("GT_TEST_CHILD_PLAN",&planfile).env("GT_TEST_CHILD_STATE",&st).output().unwrap();
             assert!(result.status.success(),"{}",String::from_utf8_lossy(&result.stdout));
             u::verify_existing_tree(&active,OLD_VERSION,&plan.old_tree_sha256,LINUX,WINDOWS).unwrap();assert!(!journal.exists());assert_eq!(failed.exists(),promoted);
-            let marker=parent.join("restored.health");let token=random_nonce().unwrap();let mut child=Command::new(active.join(launcher(&plan.platform).unwrap())).current_dir(&active).env("GAMESTECH_UPDATE_HEALTH_PATH",&marker).env("GAMESTECH_UPDATE_HEALTH_TOKEN",&token).spawn().unwrap();
+            let marker=parent.join("health");let token=random_nonce().unwrap();let mut child=Command::new(active.join(launcher(&plan.platform).unwrap())).current_dir(&active).env("GAMESTECH_UPDATE_HEALTH_PATH",&marker).env("GAMESTECH_UPDATE_HEALTH_TOKEN",&token).spawn().unwrap();
             let result=healthy(&mut child,&marker,&token,Duration::from_secs(30));let _=child.kill();let _=child.wait();result.unwrap();
             println!("PASS signed fixture power interruption at promoted={promoted}, recovery helper and actual restored GUI");
         }

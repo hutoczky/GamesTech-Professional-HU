@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build-only internal R16.10.3 fixture. Never publish. Does not ship Python."""
+"""Build-only internal R16.10.3 fixture. Never publish. Sole approved embedded Python exception: Elite."""
 from __future__ import annotations
 import hashlib, io, json, os, shutil, stat, sys, zipfile
 from pathlib import Path, PurePosixPath
@@ -25,7 +25,7 @@ def write(p,b,mode=0o644):
 def zi(n,mode=0o644):
     i=zipfile.ZipInfo(n,date_time=(2026,12,22,0,0,0));i.create_system=3;i.external_attr=(stat.S_IFREG|mode)<<16;i.compress_type=zipfile.ZIP_DEFLATED;return i
 def bundle(old,output):
-    omitted=[];retained=[];seen=set()
+    omitted=[];retained=[];seen=set();elite_exception=False
     with zipfile.ZipFile(io.BytesIO(old)) as source,zipfile.ZipFile(output,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=6) as out:
         for i in source.infolist():
             if i.is_dir():continue
@@ -37,15 +37,19 @@ def bundle(old,output):
                     omitted.append({"name":n,"sha256":digest(source.read(i)),"reason":"historical runtime notes retained in stable rollback"});continue
                 raise ValueError("Unknown group "+n)
             data=source.read(i)
-            # Only the two already-native BeamNG executables are retained. The Elite third-party
-            # PyInstaller binary is deliberately absent in this NON-PUBLISHABLE fixture.
+            # Exact approved legacy Elite binary remains isolated; no system Python installer.
             native=n in {"beamng/beamng_linux","beamng/beamng_windows.exe"}
             is_exe=data.startswith((b"MZ",b"\x7fELF"))
-            if not native and (p.suffix.lower() in RUNTIME_SUFFIXES or is_exe):
+            elite=n=="elite/Elite_Dangerous_Magyar.exe"
+            if elite:
+                if digest(data)!="e2c786635651cf88a18963e8bc20353fc96866601eabce716762b07064688d20":raise ValueError("Elite legacy binary mismatch")
+                elite_exception=True
+            if not native and not elite and (p.suffix.lower() in RUNTIME_SUFFIXES or is_exe):
                 omitted.append({"name":n,"sha256":digest(data),"reason":"legacy runtime, replaced/blocked in internal candidate"});continue
-            if b"MEI\x0c\x0b\x0a\x0b\x0e" in data[-100:] and is_exe:raise ValueError("Embedded PyInstaller")
+            if b"MEI\x0c\x0b\x0a\x0b\x0e" in data[-100:] and is_exe and not elite:raise ValueError("Unexpected embedded PyInstaller")
             out.writestr(zi(n,0o755 if native and not n.endswith(".exe") else 0o644),data)
             retained.append({"name":n,"size":len(data),"sha256":digest(data)})
+    if not elite_exception:raise ValueError("Approved Elite exception missing")
     with zipfile.ZipFile(output) as out:
         for r in retained:
             data=out.read(r["name"])
@@ -102,14 +106,14 @@ def prepare(source,dest,code):
     write(planet_root/"START_LINUX.sh",b'#!/bin/sh\nset -eu\ncd -- "$(dirname -- "$0")"\nexec ../../GamesTech_HU_Professional_Hub_V2.0.34_Linux --planet\n',0o755)
     readme=("R16.10.3 INTERNAL – NOT FOR DISTRIBUTION\n"
       "This is a test-only package, not the current public version. R16.10.2 remains stable.\n"
-      "Elite Dangerous third-party binary embeds Python 3.11 and is not included in this internal package; its data is preserved, game profile is explicitly blocked.\n"
+      "Elite Dangerous is the sole user-approved legacy exception: exact previous third-party patcher embeds Python 3.11; no separate system Python installation. Existing data and backup route retained. Linux needs Wine/Proton.\n"
       "AION 2 remains intentionally locked. Planet Crafter separate payload preserved; native GUI wrapper available; actual game-resource fixture pending.\n"
       "Production update signing key and registered device-auth service not provisioned. Native updater fails closed.\n"
       "Game-runtime and legacy migration parity is not fully proven. No release/public upload jobs.\n")
     write(dest/"README_INTERNAL.txt",readme.encode())
-    write(dest/"MIGRATION_DATA_QA.json",json.dumps({"baseline_sha256":SHA,"retained_bundle":ret,"removed_runtime":omit,"retained_outer":retained_outer,"original_art_replacements":original_art,"elite_blocked":True,"publish_allowed":False},ensure_ascii=False,indent=2).encode())
+    write(dest/"MIGRATION_DATA_QA.json",json.dumps({"baseline_sha256":SHA,"retained_bundle":ret,"removed_runtime":omit,"retained_outer":retained_outer,"original_art_replacements":original_art,"elite_legacy_exception":True,"publish_allowed":False},ensure_ascii=False,indent=2).encode())
     bundle_sha=filehash(dest/"bundle.zip")
-    metadata={"schema":1,"version":"2.0.34-r16.10-3-native-rust-internal","name":"GamesTech HU Professional HUB R16.10.3 INTERNAL","game_profiles":15,"active_native_migration_test_profiles":13,"python_required":False,"all_profiles_supported":False,"release_blocked":True,"production_update_ready":False,"bundle_sha256":bundle_sha,"linux_launcher":PLATFORMS[0],"windows_launcher":PLATFORMS[1]}
+    metadata={"schema":1,"version":"2.0.34-r16.10-3-native-rust-internal","name":"GamesTech HU Professional HUB R16.10.3 INTERNAL","game_profiles":15,"active_native_migration_test_profiles":13,"system_python_required":False,"python_free":False,"embedded_python_exception":"Elite Dangerous exact legacy PyInstaller Python 3.11","all_profiles_supported":False,"release_blocked":True,"production_update_ready":False,"bundle_sha256":bundle_sha,"linux_launcher":PLATFORMS[0],"windows_launcher":PLATFORMS[1]}
     write(dest/"release_manifest.json",json.dumps(metadata,ensure_ascii=False,indent=2).encode())
     print(bundle_sha)
 if __name__=="__main__":

@@ -55,7 +55,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends libx11-dev libpng-dev xvfb xauth xdotool x11-utils
           gcc -O2 releases/r16.10.3/native-ui/native_ui.c -o candidate/GamesTech_HU_Professional_Hub_V2.0.34_Linux -lX11 -lpng -lm
           cp candidate/GamesTech_HU_Professional_Hub_V2.0.34_Linux candidate/GamesTech_HU_DUPLA_KATT_LINUX
-          chmod +x candidate/gamestech-hu-native candidate/GamesTech_HU_Professional_Hub_V2.0.34_Linux candidate/GamesTech_HU_DUPLA_KATT_LINUX candidate/*.sh
+          chmod +x candidate/gamestech-hu-native candidate/GamesTech_HU_Professional_Hub_V2.0.34_Linux candidate/GamesTech_HU_DUPLA_KATT_LINUX candidate/*.sh candidate/KULON_TELEPITO/PlanetCrafter/START_LINUX.sh
       - name: Compile bundle-pinned native Windows candidate
         if: runner.os == 'Windows'
         shell: pwsh
@@ -82,7 +82,7 @@ jobs:
           candidate/gamestech-hu-native hub-audit --root "$GT_HUB_ROOT"
           rc=$?
           set -e
-          test "$rc" = 33 # expected release blocker: Elite (no Python runtime executed)
+          test "$rc" = 33 # expected internal-only release gate; sole pinned Elite exception
           game="$(mktemp -d)/7 Days To Die"
           mkdir -p "$game/Data/Config"
           printf 'Key,english\nA,Hello\n' > "$game/Data/Config/Localization.csv"
@@ -102,7 +102,7 @@ jobs:
           $env:LOCALAPPDATA=Join-Path $env:RUNNER_TEMP ('GT-HUB-'+[Guid]::NewGuid().ToString('N'))
           New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
           & candidate/gamestech-hu-native.exe hub-audit --root $env:GT_HUB_ROOT
-          if ($LASTEXITCODE -ne 33) { throw 'Internal audit must block incomplete Elite release' }
+          if ($LASTEXITCODE -ne 33) { throw 'Internal audit must retain release gate' }
           $game=Join-Path $env:RUNNER_TEMP '7 Days To Die'
           New-Item -ItemType Directory -Force (Join-Path $game 'Data/Config') | Out-Null
           [IO.File]::WriteAllText((Join-Path $game 'Data/Config/Localization.csv'),"Key,english\nA,Hello\n".Replace('\n',"`n"))

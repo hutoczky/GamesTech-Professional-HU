@@ -48,7 +48,7 @@ var games=[]game{
  {"myst5","Myst V: End of Ages","V2.2 PROFESSIONAL"},
  {"7dtd","7 Days to Die","V3.2 PROFESSIONAL"},
  {"peripeteia","Peripeteia","V1.3 PROFESSIONAL"},
- {"elite","Elite Dangerous","V1.2 STUDIO QA"},
+ {"elite","Elite Dangerous","V1.2 • ÖRÖKÖLT"},
  {"aion2","AION 2","V0.1 • ZÁROLVA"},
  {"nomad","Nomad Drive","V3 / 1307 MAGYAR SOR"},
  {"mainseq","Main Sequence Demo","V1.1 / 1439 FELIRAT"},
@@ -262,7 +262,7 @@ func (x *app) accent(dc uintptr,l,t,w,h int32,c uint32){
  for _,r:=range []rect{x.rr(l,t,w,2),x.rr(l,t+h-2,w,2),x.rr(l,t,2,h),x.rr(l+w-2,t,2,h),x.rr(l+4,t+4,30,3),x.rr(l+4,t+4,3,30),x.rr(l+w-34,t+4,30,3),x.rr(l+w-7,t+4,3,30),x.rr(l+4,t+h-7,30,3),x.rr(l+4,t+h-34,3,30),x.rr(l+w-34,t+h-7,30,3),x.rr(l+w-7,t+h-34,3,30)}{fill(dc,r,c)}
 }
 type visualCard struct{idx int;accent uint32;theme,note string}
-var visualCards=[]visualCard{{10,0x68BFFF,"ŰRREPÜLÉS • FELFEDEZÉS","V1.2 STUDIO QA"},{12,0xFFBC62,"LAKÓAUTÓ • UTAZÁS • TÚLÉLÉS","V3 • 1307 magyar sor"},{14,0xFFA64C,"JÁRMŰVEK • PÁLYÁK • SZIMULÁCIÓ","R99 • 30 343 magyar rekord (részleges)"}}
+var visualCards=[]visualCard{{10,0x68BFFF,"ŰRREPÜLÉS • FELFEDEZÉS","V1.2 • ÖRÖKÖLT"},{12,0xFFBC62,"LAKÓAUTÓ • UTAZÁS • TÚLÉLÉS","V3 • 1307 magyar sor"},{14,0xFFA64C,"JÁRMŰVEK • PÁLYÁK • SZIMULÁCIÓ","R99 • 30 343 magyar rekord (részleges)"}}
 func visualFor(i int)*visualCard{if games[i].id=="planet"{return nil};for n:=range visualCards{if visualCards[n].idx==i{return &visualCards[n]}};return nil}
 func (x *app) labelAt(dc uintptr,l,t,w,h int32,s string,f uintptr,c uint32){drawText(dc,x.rr(l,t,w,h),s,0x20|0x4|0x8000,f,c)}
 func (x *app) renderVisual(dc uintptr,v *visualCard){
@@ -273,7 +273,7 @@ func (x *app) renderVisual(dc uintptr,v *visualCard){
  x.labelAt(dc,367,245,405,31,"MAGYAR FORDÍTÁS TELEPÍTŐ",x.font,v.accent)
  x.panel(dc,367,287,389,39,0x07131E,v.accent);x.labelAt(dc,379,291,365,31,v.note,x.smallFont,0xFFFFFF)
  x.labelAt(dc,367,338,403,34,v.theme,x.smallFont,0xFFFFFF);fill(dc,x.rr(367,385,388,1),0x29617A)
- x.labelAt(dc,367,395,405,34,"Windows / Linux",x.font,0xC3E8F2);x.labelAt(dc,367,431,405,34,"Ellenőrizhető telepítés és visszaállítás",x.smallFont,0x9EC9DA)
+ if x.selected==10{x.labelAt(dc,367,395,405,34,"Windows / Linux (Wine/Proton)",x.font,0xC3E8F2);x.labelAt(dc,367,431,405,34,"Beágyazott Python 3.11 • kivétel",x.smallFont,0x9EC9DA)}else{x.labelAt(dc,367,395,405,34,"Windows / Linux",x.font,0xC3E8F2);x.labelAt(dc,367,431,405,34,"Ellenőrizhető telepítés és visszaállítás",x.smallFont,0x9EC9DA)}
  x.labelAt(dc,367,472,405,32,"KÖZÖSSÉGI FORDÍTÁS",x.smallFont,v.accent)
  x.panel(dc,802,134,697,396,0x04101A,0x28586E);blit(dc,x.rr(808,140,685,384),x.hero,true);x.accent(dc,802,134,697,396,v.accent)
  if x.hero==nil{x.labelAt(dc,875,305,580,60,"Játékkép nem érhető el",x.font,0xAEC6D4)}

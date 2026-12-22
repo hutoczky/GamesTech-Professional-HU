@@ -49,9 +49,8 @@ fn execute(id:&str,action:&str,g:PathBuf,c:PathBuf)->Result<()>{
         "nomad"=>crate::nomad::run(action,g,c),"starfield"=>crate::starfield::run(action,g,c,None),"myst4"=>crate::myst4::run(action,g,c),
         "myst5"=>crate::myst5::run(action,g,c),"tlc"=>crate::tlc::run(action,g,c),"scrap"=>crate::scrap::run(action,g,c),
         "beamng"=>native_beam(action,&g,&c),
-        // The exact third-party binary embeds Python 3.11. It is not executed or silently
-        // offered as native. A distributable migration requires an authorized native port.
-        "elite"=>bail!("Elite Dangerous natív backend nincs ellenőrizve; belső kiadási jelölt, játékfájlok változatlanok."),
+        // User-approved sole legacy exception, exact pinned unchanged third-party binary.
+        "elite"=>crate::elite::run(action,g,c),
         "aion2"=>bail!("AION 2 telepítés biztonsági zárolás alatt."),
         _=>bail!("Ismeretlen játékprofil")
     }
@@ -60,21 +59,20 @@ pub fn audit(root:PathBuf)->Result<i32>{
     let root=fs::canonicalize(root)?;let zip=f::checked_path(&root,Path::new("bundle.zip"))?;
     let hash=option_env!("GAMESTECH_BUNDLE_SHA256").context("Hiányzó beépített HUB SHA-256")?;
     if f::sha_file(&zip)?!=hash{bail!("HUB csomag SHA-256 eltérés")}
-    let mut z=zip::ZipArchive::new(fs::File::open(zip)?)?;let mut groups=BTreeSet::new();
+    let mut z=zip::ZipArchive::new(fs::File::open(zip)?)?;let mut groups=BTreeSet::new();let mut elite_exception=false;
     for i in 0..z.len(){let mut e=z.by_index(i)?;let name=e.name().to_owned();if e.is_dir(){continue}
         if name.ends_with(".py")||name.ends_with(".pyc")||name.ends_with(".pyd"){bail!("Python runtime maradt a belső csomagban")}
-        if name=="elite/Elite_Dangerous_Magyar.exe"{bail!("Régi Python 3.11-es Elite runtime maradt a csomagban")}
         if let Some((g,_))=name.split_once('/'){groups.insert(g.to_owned());}
-        if name.ends_with(".exe"){use std::io::Read;let mut b=vec![];e.read_to_end(&mut b)?;if b.windows(8).any(|x|x==b"MEI\x0c\x0b\x0a\x0b\x0e"){bail!("Beágyazott PyInstaller runtime")}}
+        if name.ends_with(".exe"){use std::io::Read;let mut b=vec![];e.read_to_end(&mut b)?;if b.windows(8).any(|x|x==b"MEI\x0c\x0b\x0a\x0b\x0e"){if name=="elite/Elite_Dangerous_Magyar.exe"&&f::sha_bytes(&b)=="e2c786635651cf88a18963e8bc20353fc96866601eabce716762b07064688d20"{elite_exception=true}else{bail!("Nem engedélyezett beágyazott PyInstaller runtime")}}}
     }
     for g in GROUPS{if !groups.contains(g){bail!("Hiányzó HUB adatcsoport: {g}")}}
-    println!("[OK] Jelölt csomag SHA-256 és natív komponens-adatok rendben.");
-    println!("[MEGÁLLÍTÁS] Belső jelölt: Elite Dangerous natív forrás és teljes éles ellenőrzés hiányzik.");Ok(33)
+    if !elite_exception{bail!("A jóváhagyott változatlan Elite kivétel hiányzik.")}
+    println!("[OK] Jelölt SHA-256 és komponens-adatok; kizárólag az Elite örökölt patcher tartalmaz beágyazott Python 3.11-et.");
+    println!("[MEGÁLLÍTÁS] Belső jelölt: éles aláírás, hitelesítés és teljes kiadási ellenőrzés hiányzik.");Ok(33)
 }
 pub fn run(root:PathBuf,id:&str,action:&str,game:PathBuf)->Result<i32>{
     if !["install","diagnostics","restore"].contains(&action){bail!("Ismeretlen HUB művelet")}
     if id=="aion2"{bail!("AION 2 telepítés zárolva; nincs módosítás.")}
-    if id=="elite"{bail!("Elite Dangerous natív backend nincs ellenőrizve; belső kiadási jelölt.")}
     let root=fs::canonicalize(root)?;let game=fs::canonicalize(game)?;let this=std::env::current_exe()?;
     if fs::canonicalize(this.parent().context("Érvénytelen HUB futtatási hely")?)?!=root{bail!("A HUB csak saját hiteles csomagjából futtatható.")}
     let hash=option_env!("GAMESTECH_BUNDLE_SHA256").context("Hiányzó beépített HUB csomag SHA-256; nincs telepítés")?;
