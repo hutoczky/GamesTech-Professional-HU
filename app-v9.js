@@ -9,18 +9,18 @@
   const SESSION_KEY = 'gamestech_session_v1';
 
   // The published latest.json is the single release pointer.
-  // Keep the last publicly available R14.4 link if verification fails.
-  const stableHubUrl = RELEASE_BASE + HUB_FILE;
+  // The R16.10 asset was independently verified before deployment. Keep that known-good public ZIP even if GitHub API is temporarily rate-limited.
+  const stableHubUrl = "https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10/GamesTech_HU_Professional_HUB_R16.10_WINDOWS_LINUX.zip";
   let activeHubUrl = stableHubUrl;
-  let activeHubTitle = 'Professional Unified HUB V2.0.34 R14.4';
-  let activeHubDescription = 'Windows + Linux • korábbi stabil GamesTech HUB letöltés';
-  let activeDunePreview = false;
-  let activeSub2Preview = false;
-  let activeSub2IoStore = false;
+  let activeHubTitle = 'Professional Unified HUB R16.10';
+  let activeHubDescription = "R16.10 • Windows + Linux • 15 játékprofil • Windows HUB válaszképességi javítása; natív Windows/Linux indítás ellenőrizve. BeamNG R99: 30 343 magyar rekord. A fordítás nem teljes; játékbeli teszt nem történt.";
+  let activeDunePreview = true;
+  let activeSub2Preview = true;
+  let activeSub2IoStore = true;
   let activeBeamNGPreview = false;
-  let activeBeamNG1692 = false;
-  // Public manual download only: the installed update channel still uses latest.json.
-  const webDownload1692 = {"version": "2.0.34-r16.9.2", "file": "GamesTech_HU_Professional_HUB_R16.9.2_BEAMNG_R99_WINDOWS_LINUX.zip", "url": "https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.9.2/GamesTech_HU_Professional_HUB_R16.9.2_BEAMNG_R99_WINDOWS_LINUX.zip", "sha256": "acd4987d040fbaff38b15af4b724a11bef5f79d4aeb813b44704b0912b61a449", "size": 203404956, "published": true, "preview": false, "notes": "R16.9.2 • Windows + Linux • 15 játékprofil • BeamNG R99: 30 343 magyar rekord. A fordítás nem teljes; natív Windows-teszt még nincs."};
+  let activeBeamNG1692 = true;
+  // Public manual download and latest.json now both point to the verified R16.10 release.
+  const webDownload1610 = {"version":"2.0.34-r16.10-windows-responsive","file":"GamesTech_HU_Professional_HUB_R16.10_WINDOWS_LINUX.zip","url":"https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10/GamesTech_HU_Professional_HUB_R16.10_WINDOWS_LINUX.zip","sha256":"c39a0d8229b2c408cf745c4bb004490668c1c770ca561039b1db6bdfd8fe73ae","size":202303872,"published":true,"preview":false,"notes":"R16.10 • Windows + Linux • 15 játékprofil • Windows HUB válaszképességi javítása; natív Windows/Linux indítás ellenőrizve. BeamNG R99: 30 343 magyar rekord. A fordítás nem teljes; játékbeli teszt nem történt."};
 
   async function updateHubLinkWhenPublished(preferred = null) {
     try {
@@ -50,13 +50,13 @@
       if (!asset) return;
 
       const previous = activeHubUrl;
-      activeBeamNG1692 = latest.url === webDownload1692.url && !release.prerelease;
+      activeBeamNG1692 = latest.url === webDownload1610.url && !release.prerelease;
       activeHubUrl = latest.url;
       activeDunePreview = activeBeamNG1692 || ['2.0.34-r16.1-preview','2.0.34-r16.2-preview','2.0.34-r16.3-preview','2.0.34-r16.6-preview'].includes(latest.version) && latest.preview === true;
       activeBeamNGPreview = latest.version === '2.0.34-r16.6-preview' && latest.preview === true;
       activeSub2IoStore = activeBeamNG1692 || ['2.0.34-r16.3-preview','2.0.34-r16.6-preview'].includes(latest.version) && latest.preview === true;
       activeSub2Preview = (latest.version === '2.0.34-r16.2-preview' && latest.preview === true) || activeSub2IoStore;
-      activeHubTitle = activeBeamNG1692 ? 'Professional Unified HUB R16.9.2' : activeBeamNGPreview ? 'Professional Unified HUB R16.6 – BEAMNG ELŐZETES' : activeSub2IoStore ? 'Professional Unified HUB R16.3 – IOSTORE TESZT' : activeSub2Preview ? 'Professional Unified HUB R16.2 – ELŐZETES' : activeDunePreview ? 'Professional Unified HUB R16.1 – ELŐZETES' : (latest.version || '').includes('all-backends')
+      activeHubTitle = activeBeamNG1692 ? 'Professional Unified HUB R16.10' : activeBeamNGPreview ? 'Professional Unified HUB R16.6 – BEAMNG ELŐZETES' : activeSub2IoStore ? 'Professional Unified HUB R16.3 – IOSTORE TESZT' : activeSub2Preview ? 'Professional Unified HUB R16.2 – ELŐZETES' : activeDunePreview ? 'Professional Unified HUB R16.1 – ELŐZETES' : (latest.version || '').includes('all-backends')
         ? 'Professional Unified HUB R14.4 – All Backends Fix'
         : 'Professional Unified HUB ' + (latest.version || '– aktuális kiadás');
       activeHubDescription = String(latest.notes || 'Windows + Linux • grafikus GamesTech fordító').slice(0, 240);
@@ -65,6 +65,7 @@
           button.dataset.protectedUrl = encodeURIComponent(activeHubUrl);
         }
       });
+      document.querySelectorAll('a[data-public-hub]').forEach(link => { link.href = activeHubUrl; });
       const visibleTitle = document.querySelector('[data-hub-download-title]');
       const visibleDescription = document.querySelector('[data-hub-download-description]');
       if (visibleTitle) visibleTitle.textContent = activeHubTitle;
@@ -75,7 +76,7 @@
       // No verifiable released asset: keep the stable public ZIP.
     }
   }
-  void updateHubLinkWhenPublished(webDownload1692).then(ready => {
+  void updateHubLinkWhenPublished(webDownload1610).then(ready => {
     if (!ready) return updateHubLinkWhenPublished();
   });
 
@@ -183,8 +184,10 @@
     'protected-link" data-protected-url="' + encodeURIComponent(url) + '">' +
     escapeHtml(label) + '</button>';
 
+  const publicHubLink = () => '<a class="primary public-hub-link" data-public-hub href="' + escapeHtml(activeHubUrl) + '">Fordító HUB letöltése – nyilvános</a>';
+
   const downloadActions = () =>
-    protectedButton('Fordító HUB letöltése', activeHubUrl, true) +
+    publicHubLink() +
     protectedButton('Modpack Installer letöltése', RELEASE_BASE + MODPACK_FILE);
 
   const rulesButton = (label = 'Titoktartás és terjesztési szabályok') =>
@@ -219,7 +222,7 @@
     const member = getMember();
     const status = member
       ? '<div class="member-status ok">✓ Regisztrált hozzáférés aktív: <b>' + escapeHtml(member.name) + '</b></div>'
-      : '<div class="member-status locked">🔒 A letöltéshez regisztráció szükséges.</div>';
+      : '<div class="member-status locked">A Fordító HUB bárki számára letölthető; a Modpackhoz regisztráció szükséges.</div>';
 
     return status +
       '<p>A legújabb GamesTech fordító és telepítő csomagok innen közvetlenül letölthetők.</p>' +
@@ -513,8 +516,8 @@
 
   const dunePreviewBody = () =>
     (activeBeamNG1692 ? '<p><strong>Dune: Awakening 1.6.05.0 – előzetes magyarítás.</strong></p>' : '<p><strong>Dune: Awakening 1.6.0.0 – előzetes magyarítás.</strong></p>') +
-    (activeBeamNG1692 ? '<p>Steam build: 27415414. A magyarítás a Windows/Linux R16.9.2 HUB-csomag része; eltérő buildre nem települ.</p>' : '<p>A korábbi előzetes csomag Steam buildje: 26983797.</p>') +
-    '<p>A teljes játékbeli magyarítás és a Windows natív fagyásmentesség még nem igazolt.</p>' +
+    (activeBeamNG1692 ? '<p>Steam build: 27415414. A magyarítás a Windows/Linux R16.10 HUB-csomag része; eltérő buildre nem települ.</p>' : '<p>A korábbi előzetes csomag Steam buildje: 26983797.</p>') +
+    '<p>A teljes játékbeli magyarítás és a tényleges játékbeli Windows-futtatás még nem igazolt. A HUB natív Windows válaszképességi tesztje sikerült.</p>' +
     (activeDunePreview
       ? '<p>Az ellenőrzött új HUB ZIP letölthető.</p>'
       : '<p>A frissített csomag nyilvános ZIP-jének ellenőrzése még szükséges. A jelenlegi HUB-letöltés változatlan.</p>') +
@@ -525,7 +528,7 @@
       const game = card.dataset.game;
       if (game === 'BeamNG.drive') {
         if (activeBeamNG1692) {
-          openModal('BeamNG.drive – R99', '<p><strong>Steam build 27318751 • 30 343 magyarított szöveg.</strong> 1 213 szándékosan változatlan, 67 lezáratlan. A telepítő a felhasználói mappába ír, az eredeti játékfájlokat nem módosítja. Linuxos telepítési próba elvégezve; natív Windows-futtatás még nincs ellenőrizve.</p>', downloadActions());
+          openModal('BeamNG.drive – R99', '<p><strong>Steam build 27318751 • 30 343 magyarított szöveg.</strong> 1 213 szándékosan változatlan, 67 lezáratlan. A telepítő a felhasználói mappába ír, az eredeti játékfájlokat nem módosítja. Linuxos telepítési próba elvégezve; a HUB natív Windows-indítása ellenőrizve, a BeamNG Windowsos játékbeli teszt még nincs.</p>', downloadActions());
           return;
         }
         openModal('BeamNG.drive – R16.6', '<p><strong>6 399 / 30 810 magyarított rekord (20,77%).</strong> +2 703 új rekord; Proton és natív Linux mappafelismerés; az eredeti játékfájlok megmaradnak. Részleges fordítás; natív Windows és játékbeli teszt még nincs igazolva.</p>' + (activeBeamNGPreview ? '<p>Az ellenőrzött R16.6 ZIP letölthető.</p>' : '<p>A nyilvános R16.6 ZIP feltöltése még szükséges.</p>'), activeBeamNGPreview ? downloadActions() : '');
@@ -563,14 +566,14 @@
     platforms: () => openModal(
       'Windows / Linux',
       '<p>A letölthető csomagok Windows és Linux környezetre készültek. A Professional HUB egy közös, univerzális felületet biztosít.</p>' +
-      (getMember() ? '<div class="member-status ok">✓ Regisztrált hozzáférés aktív.</div>' : '<div class="member-status locked">🔒 Letöltéshez regisztráció szükséges.</div>'),
+      (getMember() ? '<div class="member-status ok">✓ Regisztrált hozzáférés aktív.</div>' : '<div class="member-status locked">A Fordító HUB nyilvános, a Modpackhoz regisztráció szükséges.</div>'),
       downloadActions()
     ),
     account: () => openAccountGateway(),
     community: () => openModal(
       'GamesTech közösség',
       '<p>A GamesTech Professional HU projekt letöltései és frissítései egy helyen érhetők el.</p>',
-      protectedButton('Fordító HUB letöltése', activeHubUrl, true) +
+      publicHubLink() +
       rulesButton('Terjesztési szabályok')
     ),
     support: () => openModal(
@@ -596,8 +599,8 @@
     about: () => openModal(
       'GamesTech Professional HU',
       '<p>Prémium játékfordítások egy helyen. Ez a weboldal a FormatX/FormatXSuite projekttől teljesen különálló GamesTech projekt.</p>' +
-      '<div class="member-status locked">🔒 A Fordító HUB letöltéséhez regisztráció szükséges.</div>',
-      protectedButton('Fordító HUB letöltése', activeHubUrl, true) +
+      '<div class="member-status locked">A Fordító HUB regisztráció nélkül letölthető.</div>',
+      publicHubLink() +
       rulesButton('Titoktartás és terjesztési szabályok')
     ),
     screenshots: () => openModal(
@@ -613,7 +616,7 @@
     ),
     'news-installer': () => openModal(
       'Új telepítő rendszer',
-      '<p>A Windows/Linux univerzális telepítő külön kiadásként érhető el. Letöltéshez regisztráció szükséges.</p>',
+      '<p>A Windows/Linux univerzális R16.10 telepítő regisztráció nélkül letölthető. A Modpack hozzáférése változatlan.</p>',
       downloadActions()
     ),
     language: () => showToast('Magyar nyelv aktív'),
