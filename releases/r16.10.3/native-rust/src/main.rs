@@ -9,6 +9,8 @@ mod seven_days;
 mod peripeteia;
 mod main_sequence;
 mod nomad;
+mod starfield;
+mod file_tx;
 use anyhow::{bail, Context, Result};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,6 +35,13 @@ fn run() -> Result<i32> {
             let action=args.get(1).context("Hiányzó build guard művelet")?;
             if args.len()!=8 { bail!("Használat: build-guard ACTION --id ID --game PATH --mode MODE"); }
             build_guard::run(action,&arg_value(&args,"--id")?,PathBuf::from(arg_value(&args,"--game")?),&arg_value(&args,"--mode")?)
+        },
+        Some("starfield") => {
+            let action=args.get(1).context("Hiányzó Starfield művelet")?;
+            if args.len()!=6&&args.len()!=8{bail!("Használat: starfield ACTION --game PATH --component PATH [--my-games PATH]")}
+            let my=if args.len()==8{Some(PathBuf::from(arg_value(&args,"--my-games")?))}else{None};
+            starfield::run(action,PathBuf::from(arg_value(&args,"--game")?),PathBuf::from(arg_value(&args,"--component")?),my)?;
+            Ok(0)
         },
         Some("update") => {
             if args.len()!=5 {bail!("Használat: update --root PATH --platform linux|windows");}

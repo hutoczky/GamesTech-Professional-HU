@@ -28,7 +28,8 @@ jobs:
         run: |
           rustc --version
           cargo --version
-      - name: Download exact stable fixture package (read-only, no publication)
+      - name: Download exact stable fixture package (Linux)
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
@@ -36,13 +37,42 @@ jobs:
           echo '4e36dcfd1c28a3c14cc303171722768bb6e1f05ec40c3a63fb5772e656d21875  stable-fixture.zip' | sha256sum -c
           unzip -p stable-fixture.zip '*/bundle.zip' > fixture-bundle.zip
           mkdir fixture-components
-          unzip -q fixture-bundle.zip 'nomad/*' 'mainseq/*' '7dtd/*' 'peripeteia/*' -d fixture-components
+          unzip -q fixture-bundle.zip 'nomad/*' 'mainseq/*' '7dtd/*' 'peripeteia/*' 'starfield/*' -d fixture-components
           rm stable-fixture.zip fixture-bundle.zip
-          for pair in NOMAD:nomad MAINSEQ:mainseq 7DTD:7dtd PERIPETEIA:peripeteia; do
+          for pair in NOMAD:nomad MAINSEQ:mainseq 7DTD:7dtd PERIPETEIA:peripeteia STARFIELD:starfield; do
             d="$(pwd)/fixture-components/${pair#*:}"
             if [ "$RUNNER_OS" = Windows ]; then d="$(cygpath -w "$d")"; fi
             echo "GT_NATIVE_FIXTURE_${pair%%:*}=$d" >> "$GITHUB_ENV"
           done
+      - name: Download exact stable fixture package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          curl.exe --fail --location --retry 4 --connect-timeout 20 --max-time 240 'https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.2-dune-16051/GamesTech_HU_Professional_HUB_R16.10.2_DUNE_1.6.05.1_WINDOWS_LINUX.zip' -o stable-fixture.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture download failed' }
+          if ((Get-FileHash stable-fixture.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '4e36dcfd1c28a3c14cc303171722768bb6e1f05ec40c3a63fb5772e656d21875') { throw 'Fixture SHA mismatch' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $outer = [IO.Compression.ZipFile]::OpenRead((Join-Path $PWD 'stable-fixture.zip'))
+          try {
+            $entry = @($outer.Entries | Where-Object { $_.FullName.EndsWith('/bundle.zip') })
+            if ($entry.Count -ne 1) { throw 'Fixture nested bundle missing' }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry[0],(Join-Path $PWD 'fixture-bundle.zip'),$false)
+          } finally { $outer.Dispose() }
+          $inner = [IO.Compression.ZipFile]::OpenRead((Join-Path $PWD 'fixture-bundle.zip'))
+          $root = Join-Path $PWD 'fixture-components'
+          $groups = @('nomad','mainseq','7dtd','peripeteia','starfield')
+          try {
+            foreach ($e in $inner.Entries) {
+              if ($e.Name -eq '' -or $e.FullName.Split('/')[0] -notin $groups) { continue }
+              if ($e.FullName.Split('/') -contains '..' -or $e.FullName.Contains('\') -or $e.FullName.Contains(':')) { throw 'Unsafe fixture entry' }
+              $dest = Join-Path $root ($e.FullName.Replace('/','\'))
+              New-Item -ItemType Directory -Force (Split-Path $dest -Parent) | Out-Null
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($e,$dest,$false)
+            }
+          } finally { $inner.Dispose() }
+          Remove-Item stable-fixture.zip,fixture-bundle.zip
+          foreach ($group in $groups) { "GT_NATIVE_FIXTURE_$($group.ToUpperInvariant())=$(Join-Path $root $group)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append }
       - name: Cross-platform safety and transaction fixtures
         run: cargo test --all-targets -- --nocapture
       - name: Build standalone internal native runtime (not a release)

@@ -23,6 +23,8 @@ The exact current released ZIP is 202742573 bytes, SHA-256 `4e36dcfd1c28a3c14cc3
 
 - Nomad Drive: exact shipped UnityFS v8 + serialized-file v22 type-tree layout, native LZ4 decoding/packing with original CRC test, parse 31 MonoBehaviour tables and all 1307 record IDs and English text, rewrite aligned UTF-8 fields, preserve all metadata and non-language object bytes, rebuild object offsets, verify all Hungarian strings independently on native readback, modify only exact Addressables CRC+size fields, retain original catalog.hash and legacy backup/marker structure. Both current-package exact tests and actual in-game proof required; no production dispatch.
 
+- Starfield: exact 32-file payload manifest, UTF-16 UI token/font verification, Proton/Wine user folder discovery, dual Interface data and INI flags, original backup schema and journaled rollback. V8.5 same-path migration and broader legacy recovery fixtures remain release-blocking. Streaming journal library for large archive transactions also added.
+ 
 ## Signed updater (internal safety fixtures only)
 Pinned Ed25519 verification, bounded HTTPS redirects/download, replay and downgrade protection, exact signed size/digest, safe ZIP extraction and complete manifest hashes, journaled side-by-side swap/rollback; includes real signed ZIP + tamper fixtures. Internal update command fails closed before production promotion: actual GUI handoff, health token, authenticated route and secure production signing key still required. No private signing keys are stored in the repository.
 
