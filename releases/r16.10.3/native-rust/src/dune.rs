@@ -115,7 +115,7 @@ fn install(g:&Path,component:&Path,st:&Path,policy:&Policy)->Result<()> {
     let values=vec![Some(fs::read(meta)?),Some(fs::read(loc)?),Some(data),Some(marker)];
     // Re-check the installed build after staging original backups and before mutation.
     guard(g,policy)?;f::transact(st,&ts,&values)?;
-    println!("[OK] Dune 1.6 előzetes telepítve.");println!("[INFO] {NOTICE}");Ok(())
+    println!("[OK] Dune 1.6 előzetes telepítve.");println!("[INFO] {NOTICE}");println!("[OK] Fordítás telepítve");Ok(())
 }
 fn verify(g:&Path,st:&Path,policy:&Policy)->Result<()> {
     guard(g,policy)?;let i=items(g)?;
@@ -168,7 +168,7 @@ fn export(g:&Path,st:&Path)->Result<()> {
     let out=base.join("latest");f::reject_links(&out)?;
     // Only owned previous report directory is removed, with fresh report already staged.
     if out.exists(){if !out.is_dir()||!out.join("DLC_SCAN_REPORT.txt").is_file(){bail!("Idegen DLC export mappa; nem írjuk felül.")}fs::remove_dir_all(&out)?;}
-    fs::rename(stage.keep(),&out)?;
+    fs::rename(stage.path(),&out)?;
     println!("[INFO] Dune DLC előkészítés: {}",out.display());println!("[INFO] DLC loose jelöltek: {count}; archívumok: {archives}. A fordítás még nem teljes.");Ok(())
 }
 pub fn run(action:&str,game:PathBuf,component:PathBuf)->Result<()> {

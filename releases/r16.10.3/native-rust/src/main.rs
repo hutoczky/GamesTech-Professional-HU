@@ -2,6 +2,8 @@ mod fs_tx;
 mod vdf;
 mod dune;
 mod build_guard;
+mod honeycomb;
+mod sub2;
 use anyhow::{bail, Context, Result};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,10 +17,11 @@ fn run() -> Result<i32> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("--version") => { println!("GamesTech HU Rust migration candidate R16.10.3 (internal)"); Ok(0) },
-        Some("dune") => {
+        Some(id @ ("dune"|"honeycomb"|"subnautica2")) => {
             let action=args.get(1).context("Hiányzó Dune művelet")?;
             if args.len()!=6 { bail!("Használat: dune ACTION --game PATH --component PATH"); }
-            dune::run(action, PathBuf::from(arg_value(&args,"--game")?),PathBuf::from(arg_value(&args,"--component")?))?;
+            let game=PathBuf::from(arg_value(&args,"--game")?);let component=PathBuf::from(arg_value(&args,"--component")?);
+            match id {"dune"=>dune::run(action,game,component)?,"honeycomb"=>honeycomb::run(action,game,component)?,"subnautica2"=>sub2::run(action,game,component)?,_=>unreachable!()};
             Ok(0)
         },
         Some("build-guard") => {
@@ -27,7 +30,7 @@ fn run() -> Result<i32> {
             build_guard::run(action,&arg_value(&args,"--id")?,PathBuf::from(arg_value(&args,"--game")?),&arg_value(&args,"--mode")?)
         },
         Some(other) => bail!("A(z) {other} modul még nincs natívra átültetve; belső jelölt, nem telepítési kiadás."),
-        None => bail!("Belső jelölt: dune / build-guard / --version"),
+        None => bail!("Belső jelölt: dune / honeycomb / subnautica2 / build-guard / --version"),
     }
 }
 fn main() {

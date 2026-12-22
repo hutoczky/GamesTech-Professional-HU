@@ -9,11 +9,12 @@ use std::sync::atomic::Ordering;
 use tempfile::Builder;
 
 pub fn sha_bytes(bytes:&[u8])->String { format!("{:x}",Sha256::digest(bytes)) }
-pub fn sha_file(path:&Path)->Result<String>{
+pub fn sha_file(path:&Path)->Result<String>{sha_file_mode(path,true)}
+pub fn sha_file_mode(path:&Path,check_cancel:bool)->Result<String>{
     reject_links(path)?;
     let mut r=BufReader::new(File::open(path).with_context(||format!("Nem olvasható: {}",path.display()))?);
     let mut h=Sha256::new();let mut b=[0u8;256*1024];
-    loop { if crate::CANCELLED.load(Ordering::SeqCst){bail!("Megszakítva");} let n=r.read(&mut b)?;if n==0{break}h.update(&b[..n]); }
+    loop { if check_cancel&&crate::CANCELLED.load(Ordering::SeqCst){bail!("Megszakítva");} let n=r.read(&mut b)?;if n==0{break}h.update(&b[..n]); }
     Ok(format!("{:x}",h.finalize()))
 }
 fn is_link(meta:&fs::Metadata)->bool {
@@ -64,6 +65,21 @@ pub fn atomic_write(path:&Path,data:&[u8])->Result<()>{
     sync_dir(parent);
     Ok(())
 }
+pub fn copy_atomic_verified(source:&Path,target:&Path,expected:&str,check_cancel:bool)->Result<()> {
+    reject_links(source)?;reject_links(target)?;
+    let parent=target.parent().context("Célmappa hiányzik")?;
+    fs::create_dir_all(parent)?;reject_links(target)?;
+    let mut r=BufReader::new(File::open(source)?);
+    let mut tmp=Builder::new().prefix(".gamestech-native-copy-").tempfile_in(parent)?;
+    let mut b=[0u8;256*1024];let mut h=Sha256::new();
+    loop{if check_cancel&&crate::CANCELLED.load(Ordering::SeqCst){bail!("Megszakítva")}let n=r.read(&mut b)?;if n==0{break}tmp.write_all(&b[..n])?;h.update(&b[..n]);}
+    if format!("{:x}",h.finalize())!=expected{bail!("A másolandó fájl ellenőrzőösszege eltér.")}
+    if let Ok(meta)=fs::metadata(target){if !meta.is_file(){bail!("Nem fájl típusú cél.")}tmp.as_file().set_permissions(meta.permissions())?;}
+    tmp.as_file().sync_all()?;tmp.persist(target).map_err(|e|anyhow!("Atomi fájlcsere hiba: {}",e.error))?;sync_dir(parent);
+    if sha_file_mode(target,false)?!=expected{bail!("Írás utáni fájl SHA-256 eltérés!")}
+    Ok(())
+}
+
 pub fn remove_file_safe(path:&Path)->Result<()> {
     reject_links(path)?;
     match fs::remove_file(path){Ok(())=>{if let Some(p)=path.parent(){sync_dir(p)}Ok(())},Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(()),Err(e)=>Err(e.into())}
@@ -189,6 +205,7 @@ pub fn transact(state:&Path,targets:&[PathBuf],values:&[Option<Vec<u8>>])->Resul
         for (p,v) in targets.iter().zip(values){
             if crate::CANCELLED.load(Ordering::SeqCst){bail!("Megszakítva")}
             apply(p,v.as_deref())?;
+            if optional_digest(&snapshot(p)?)!=optional_digest(v){bail!("A fájl írás utáni SHA-256 ellenőrzése sikertelen: {}",p.display())}
         }
         if crate::CANCELLED.load(Ordering::SeqCst){bail!("Megszakítva")}
         Ok(())
