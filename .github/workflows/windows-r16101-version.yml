@@ -1,0 +1,122 @@
+name: R16.10.1 visible installer version and launchers
+on:
+  push:
+    branches: ['main','fix/r16101-visible-version']
+    paths: ['releases/r16.10.1/**','.github/workflows/windows-r16101-version.yml']
+  pull_request:
+    branches: ['main']
+    paths: ['releases/r16.10.1/**','.github/workflows/windows-r16101-version.yml']
+permissions:
+  contents: read
+concurrency:
+  group: hub-r16101-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Fetch and verify exact published R16.10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download gamestech-hu-r16.10 --pattern 'GamesTech_HU_Professional_HUB_R16.10_WINDOWS_LINUX.zip' --dir baseline
+          python releases/r16.10.1/rebuild.py baseline/*.zip GamesTech_HU_Professional_HUB_R16.10.1_WINDOWS_LINUX.zip
+          sha256sum GamesTech_HU_Professional_HUB_R16.10.1_WINDOWS_LINUX.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r16101-exact-candidate
+          path: GamesTech_HU_Professional_HUB_R16.10.1_WINDOWS_LINUX.zip
+          compression-level: 0
+  windows:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: r16101-exact-candidate
+          path: candidate
+      - name: PowerShell 5.1 parser and actual launcher responsive test
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $archive=(Get-ChildItem candidate -Filter '*.zip').FullName
+          $dest=Join-Path $env:RUNNER_TEMP 'HU launcher path Árvíz [test]'
+          Expand-Archive -LiteralPath $archive -DestinationPath $dest
+          $hub=(Get-ChildItem -LiteralPath $dest -Directory | Select-Object -First 1).FullName
+          foreach($f in Get-ChildItem -LiteralPath $hub -Recurse -Filter '*.ps1' -File){
+            $tokens=$null; $errors=$null
+            [void][Management.Automation.Language.Parser]::ParseFile($f.FullName,[ref]$tokens,[ref]$errors)
+            if($errors.Count){$errors|Write-Host;throw "AST error in $($f.Name)"}
+          }
+          & powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File releases/r16.10.1/native_test.ps1 -Hub $hub
+          if($LASTEXITCODE -ne 0){throw 'Native actual launcher test failed'}
+      - name: Deliberately blocked detector fixture, cancel and timeout
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $archive=(Get-ChildItem candidate -Filter '*.zip').FullName
+          $dest=Join-Path $env:RUNNER_TEMP 'HU slow fixture'
+          Expand-Archive -LiteralPath $archive -DestinationPath $dest
+          $hub=(Get-ChildItem -LiteralPath $dest -Directory | Select-Object -First 1).FullName
+          & powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File releases/r16.10.1/native_test.ps1 -Hub $hub -Slow
+          if($LASTEXITCODE -ne 0){throw 'Native slow worker test failed'}
+  linux:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: r16101-exact-candidate
+          path: candidate
+      - name: Launch original Linux native entry point under Xvfb
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool libx11-6 libxext6 libxrender1 libxft2 libpng16-16t64
+          unzip -q candidate/*.zip -d smoke
+          hub=$(find smoke -mindepth 1 -maxdepth 1 -type d | head -1)
+          cd "$hub"
+          chmod +x GamesTech_HU_DUPLA_KATT_LINUX GamesTech_HU_Professional_Hub_V2.0.34_Linux
+          xvfb-run -a bash -euc '
+            ./GamesTech_HU_DUPLA_KATT_LINUX & p=$!
+            trap "kill $p 2>/dev/null || true" EXIT
+            wid=$(timeout 30 xdotool search --sync --onlyvisible --name "GamesTech HU Professional - R16.10.1" | head -1)
+            title=$(xdotool getwindowname "$wid")
+            test "$title" = "GamesTech HU Professional - R16.10.1"
+            printf "EXACT_LINUX_WINDOW_TITLE=%s\n" "$title"
+            kill -0 "$p"
+            sleep 2
+            kill -0 "$p"
+            echo LINUX_NATIVE_LAUNCHER_PASS
+          '
+  publish:
+    needs: [package,windows,linux]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: r16101-exact-candidate
+          path: candidate
+      - name: Publish exact tested ZIP, preserve original release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file=$(find candidate -name '*.zip' -type f)
+          sha=$(sha256sum "$file" | cut -d' ' -f1)
+          if gh release view gamestech-hu-r16.10.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "R16.10.1 already exists; refusing overwrite"; exit 1
+          fi
+          printf 'R16.10.1: Az ablak címsorában Windows és Linux alatt egyértelműen R16.10.1. A négy régi Windows futtatható program változatlan bájtokkal .backup végződéssel elkülönítve. Csak az új dupla kattintásos vagy Professional HUB indítót használd. A teljes fordítási bundle és a Windows válaszképességi javítása változatlan. Natív Windows és Linux cím- és indítási próba, keresés, hibás build elutasítása és lassú keresés megszakítása/időkorlátja ellenőrizve. Tényleges játékbeli teszt nem történt. Windows hiba esetén: pontos címsor és művelet; napló: %%LOCALAPPDATA%%/GamesTech/HUHub/Logs.\n\nSHA-256: %s\n' "$sha" > notes.txt
+          gh release create gamestech-hu-r16.10.1 "$file" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'GamesTech HU Professional HUB R16.10.1 – egyértelmű verzió' --notes-file notes.txt --latest
+          gh release view gamestech-hu-r16.10.1 --repo "$GITHUB_REPOSITORY" --json assets,url
