@@ -115,6 +115,21 @@ def prepare(source,dest,code):
     bundle_sha=filehash(dest/"bundle.zip")
     metadata={"schema":1,"version":"2.0.34-r16.10-3-native-rust-internal","name":"GamesTech HU Professional HUB R16.10.3 INTERNAL","game_profiles":15,"active_native_migration_test_profiles":13,"system_python_required":False,"python_free":False,"embedded_python_exception":"Elite Dangerous exact legacy PyInstaller Python 3.11","elite_windows_locale_limitation":True,"elite_windows_supported_codepages":[1250,65001],"elite_windows_actual_gameplay_verified":False,"all_profiles_supported":False,"release_blocked":True,"production_update_ready":False,"bundle_sha256":bundle_sha,"linux_launcher":PLATFORMS[0],"windows_launcher":PLATFORMS[1]}
     write(dest/"release_manifest.json",json.dumps(metadata,ensure_ascii=False,indent=2).encode())
+    if os.environ.get("GAMESTECH_RELEASE_MODE")=="production":
+        from production_release import config
+        cfg=config()
+        metadata.update(version=cfg["version"],name="GamesTech HU Professional HUB R16.10.3",sequence=cfg["sequence"],public_key_hex=cfg["public_key_hex"],auth_origin=cfg["auth_origin"],release_blocked=False,production_update_ready=True)
+        write(dest/"release_manifest.json",json.dumps(metadata,ensure_ascii=False,indent=2).encode())
+        qa=json.loads((dest/"MIGRATION_DATA_QA.json").read_text(encoding="utf-8"))
+        qa["candidate_requires_signed_release_and_live_auth"]=True
+        write(dest/"MIGRATION_DATA_QA.json",json.dumps(qa,ensure_ascii=False,indent=2).encode())
+        for n in ["GamesTech_HU_INDITAS_LINUX.desktop","GamesTech_HU_FRISSITES_LINUX.desktop"]:
+            f=dest/n
+            write(f,f.read_bytes().replace(b" (INTERNAL)",b"").replace(b" INTERNAL",b""))
+        (dest/"README_INTERNAL.txt").unlink()
+        write(dest/"README.txt",("GamesTech HU Professional HUB R16.10.3\n"
+          "Native Windows/Linux; no separate system Python installation. Elite legacy embedded Python 3.11 exception; Windows ACP 1250/65001 only, unsupported locales fail closed. Actual supported-locale gameplay is not independently verified. Linux Elite requires an existing compatibility environment. Peripeteia may retrieve exact verified game-local dependencies over HTTPS, never an OS installation. AION 2 remains locked.\n"
+          "This build requires signed update metadata and the central registered authorization service. Package creation does not authorize distribution; the existing stable pointer remains unchanged until actual live registration/grant validation and separate publication review.\n").encode())
     print(bundle_sha)
 if __name__=="__main__":
     if len(sys.argv)!=4:raise SystemExit("prepare_internal.py STABLE_ZIP DEST DISPATCH_SOURCE")

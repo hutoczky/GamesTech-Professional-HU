@@ -6,13 +6,26 @@ on:
   pull_request:
     branches: ['main']
     paths: ['releases/r16.10.3/native-rust/**','.github/workflows/r16103-rust-candidate.yml']
+  workflow_call:
 permissions:
   contents: read
 concurrency:
-  group: hu-r16103-rust-${{ github.ref }}
+  group: hu-r16103-rust-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
+  signer-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - run: python3 releases/r16.10.3/native-package/production_release.py fixture-artifact signer-fixture
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r16103-SIGNER-FIXTURE-ONLY-NOT-FOR-RELEASE
+          path: signer-fixture
+          retention-days: 1
   native-tests:
+    needs: signer-fixture
     strategy:
       fail-fast: false
       matrix:
@@ -158,3 +171,35 @@ jobs:
             releases/r16.10.3/native-rust/target/release/gamestech-hu-native
             releases/r16.10.3/native-rust/target/release/gamestech-hu-native.exe
           if-no-files-found: error
+      - uses: actions/download-artifact@v4
+        with:
+          name: r16103-SIGNER-FIXTURE-ONLY-NOT-FOR-RELEASE
+          path: releases/r16.10.3/native-rust/signer-fixture
+      - name: Compile production-mode fixture key and verify staged signer output (Linux; never distribute)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GAMESTECH_RELEASE_MODE=production GAMESTECH_UPDATE_CURRENT_SEQUENCE=3 GAMESTECH_UPDATE_CURRENT_VERSION='2.0.34-r16.10-3-native-rust'
+          export GAMESTECH_UPDATE_PUBLIC_KEY_HEX="$(cat signer-fixture/fixture-public-key.txt)" GAMESTECH_UPDATE_AUTH_ORIGIN=https://fixture.invalid
+          cargo build --locked --release
+          target/release/gamestech-hu-native release-verify --zip signer-fixture/fixture.zip --manifest signer-fixture/fixture-signed.json
+          target/release/gamestech-hu-native update-config
+          rm target/release/gamestech-hu-native
+      - name: Compile production-mode fixture key and verify staged signer output (Windows; never distribute)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:GAMESTECH_RELEASE_MODE='production'
+          $env:GAMESTECH_UPDATE_CURRENT_SEQUENCE='3'
+          $env:GAMESTECH_UPDATE_CURRENT_VERSION='2.0.34-r16.10-3-native-rust'
+          $env:GAMESTECH_UPDATE_PUBLIC_KEY_HEX=(Get-Content signer-fixture/fixture-public-key.txt -Raw).Trim()
+          $env:GAMESTECH_UPDATE_AUTH_ORIGIN='https://fixture.invalid'
+          cargo build --locked --release
+          if ($LASTEXITCODE -ne 0) {throw 'Fixture-configured build failed'}
+          & target/release/gamestech-hu-native.exe release-verify --zip signer-fixture/fixture.zip --manifest signer-fixture/fixture-signed.json
+          if ($LASTEXITCODE -ne 0) {throw 'Fixture signer verification failed'}
+          & target/release/gamestech-hu-native.exe update-config
+          if ($LASTEXITCODE -ne 0) {throw 'Fixture trust configuration failed'}
+          Remove-Item -LiteralPath target/release/gamestech-hu-native.exe

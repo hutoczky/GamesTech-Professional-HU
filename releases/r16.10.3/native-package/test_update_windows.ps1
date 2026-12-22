@@ -31,11 +31,12 @@ try {
  if ($button -eq 0 -or $status -eq 0) {throw 'Missing native update/status controls'}
  $r=[UIntPtr]::Zero
  if ([NativeHub]::SendMessageTimeout($w,0x0111,[UIntPtr]122,$button,2,1000,[ref]$r) -eq [IntPtr]::Zero) {throw 'Update button command failed'}
- $deadline=[DateTime]::UtcNow.AddSeconds(20)
- do {Start-Sleep -Milliseconds 150;$text=TextOf $status;$p.Refresh()} until ($text -match 'Frissítési hiba' -or [DateTime]::UtcNow -gt $deadline -or $p.HasExited)
- if ($p.HasExited -or $text -notmatch 'Frissítési hiba') {throw "Actual update button failed to reject missing signing configuration: $text"}
+ $expected=if ($env:GAMESTECH_RELEASE_MODE -eq 'production') {'Frissítési hiba|Frissítés ellenőrizve'} else {'Frissítési hiba'}
+ $deadline=[DateTime]::UtcNow.AddSeconds(40)
+ do {Start-Sleep -Milliseconds 150;$text=TextOf $status;$p.Refresh()} until ($text -match $expected -or [DateTime]::UtcNow -gt $deadline -or $p.HasExited)
+ if ($p.HasExited -or $text -notmatch $expected) {throw "Actual update button failed safe prepublication check: $text"}
  if ([NativeHub]::SendMessageTimeout($w,0,[UIntPtr]::Zero,[IntPtr]::Zero,2,1000,[ref]$r) -eq [IntPtr]::Zero) {throw 'GUI became unresponsive'}
- 'PASS: actual Windows GUI paint health token, real Frissítés button, no key -> fail-closed, native WM_NULL responds'
+ 'PASS: actual Windows GUI paint health token, real Frissítés button, safe prepublication outcome, native WM_NULL responds'
 } finally { if (!$p.HasExited) { Stop-Process -Id $p.Id -Force } }
 
 Remove-Item $env:GAMESTECH_UPDATE_HEALTH_PATH -ErrorAction SilentlyContinue

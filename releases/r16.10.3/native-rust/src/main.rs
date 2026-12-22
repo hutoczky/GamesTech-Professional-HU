@@ -34,7 +34,7 @@ fn arg_value(args: &[String], name: &str) -> Result<String> {
 fn run() -> Result<i32> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
-        Some("--version") => { println!("GamesTech HU Rust migration candidate R16.10.3 (internal)"); Ok(0) },
+        Some("--version") => { println!("GamesTech HU Rust {}",option_env!("GAMESTECH_UPDATE_CURRENT_VERSION").unwrap_or("R16.10.3 (internal)")); Ok(0) },
         Some(id @ ("dune"|"honeycomb"|"subnautica2"|"7dtd"|"peripeteia"|"mainseq"|"nomad"|"myst4"|"myst5"|"tlc"|"scrap"|"planet")) => {
             let action=args.get(1).context("Hiányzó Dune művelet")?;
             if args.len()!=6 { bail!("Használat: dune ACTION --game PATH --component PATH"); }
@@ -74,6 +74,25 @@ fn run() -> Result<i32> {
         Some("update-recover") => {
             if args.len()!=3{bail!("Hiányzó helyreállítási terv")}
             update_handoff::recover(PathBuf::from(arg_value(&args,"--plan")?))?;Ok(0)
+        },
+        Some("update-config") => {
+            if args.len()!=1{bail!("Használat: update-config")}
+            let (key,seq,version)=updater::trust()?;
+            let origin=update_auth::base(option_env!("GAMESTECH_UPDATE_AUTH_ORIGIN").context("Hiányzó hitelesítési origin")?)?;
+            let hex=key.iter().map(|b|format!("{b:02x}")).collect::<String>();
+            println!("{}", serde_json::json!({"public_key_hex":hex,"sequence":seq,"version":version,"auth_origin":origin.origin().ascii_serialization()}));Ok(0)
+        },
+        Some("release-verify") => {
+            if args.len()!=5{bail!("Használat: release-verify --zip PATH --manifest PATH")}
+            let (key,seq,version)=updater::trust()?;
+            let envelope=std::fs::read(arg_value(&args,"--manifest")?)?;
+            let verified=updater::verify_envelope(&envelope,&key,chrono::Utc::now().timestamp())?;
+            if !verified.manifest.auth_required||verified.manifest.version!=version||verified.manifest.sequence!=seq{bail!("Eltérő aláírt kiadásazonosító")}
+            let temp=tempfile::tempdir()?;
+            let path=updater::extract_verified(&PathBuf::from(arg_value(&args,"--zip")?),&temp.path().join("unpack"),&verified)?;
+            updater::verify_tree(&path,&verified)?;
+            println!("[OK] Aláírás, csomag SHA-256, teljes fa és kiadásazonosító ellenőrizve. Nem történt telepítés.");
+            Ok(0)
         },
         Some("hub-audit") => {
             if args.len()!=3{bail!("Használat: hub-audit --root PATH")}

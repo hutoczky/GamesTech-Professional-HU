@@ -3,7 +3,8 @@
 from __future__ import annotations
 import hashlib, json, os, stat, sys, zipfile
 from pathlib import Path
-ROOT="GamesTech_HU_Professional_HUB_R16.10.3_INTERNAL_NOT_FOR_RELEASE"
+PRODUCTION=os.environ.get("GAMESTECH_RELEASE_MODE")=="production"
+ROOT="GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX" if PRODUCTION else "GamesTech_HU_Professional_HUB_R16.10.3_INTERNAL_NOT_FOR_RELEASE"
 LIN={"gamestech-hu-native","GamesTech_HU_Professional_Hub_V2.0.34_Linux","GamesTech_HU_DUPLA_KATT_LINUX"}
 WIN={"gamestech-hu-native.exe","GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe","GamesTech_HU_DUPLA_KATT_WINDOWS.exe"}
 EXEC=LIN|{"dispatch_linux.sh","gamestech_detect_linux.sh","gamestech_mainseq_resolve_linux.sh","KULON_TELEPITO/PlanetCrafter/START_LINUX.sh"}
@@ -31,11 +32,16 @@ def main(linux,windows,out):
     if set(l)-LIN-ll!=set(w)-WIN-wl:raise ValueError("Different common candidate data trees")
     for n in set(l)-LIN-ll:
         if hashfile(l[n])!=hashfile(w[n]):raise ValueError("Common platform payload mismatch: "+n)
+    if len({n.casefold() for n in set(l)|set(w)})!=len(set(l)|set(w)):raise ValueError("Case collision")
     combined=dict(l);combined.update({k:w[k] for k in WIN|wl})
     if hashfile(combined["GamesTech_HU_DUPLA_KATT_LINUX"])!=hashfile(combined["GamesTech_HU_Professional_Hub_V2.0.34_Linux"]):raise ValueError("Linux alias differs")
     if hashfile(combined["GamesTech_HU_DUPLA_KATT_WINDOWS.exe"])!=hashfile(combined["GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe"]):raise ValueError("Windows alias differs")
     manifest=json.loads(combined["release_manifest.json"].read_text(encoding="utf-8"))
-    if not manifest["release_blocked"] or manifest["production_update_ready"] or manifest["system_python_required"] or manifest["python_free"]:raise ValueError("Internal manifest boundary changed")
+    if manifest["release_blocked"]==PRODUCTION or manifest["production_update_ready"]!=PRODUCTION or manifest["system_python_required"] or manifest["python_free"]:raise ValueError("Manifest boundary changed")
+    if PRODUCTION:
+        from production_release import config
+        for k,v in config().items():
+            if manifest.get(k)!=v:raise ValueError("Production manifest pin mismatch: "+k)
     if hashfile(combined["bundle.zip"])!=manifest["bundle_sha256"]:raise ValueError("Bundle pin mismatch")
     sums="".join(hashfile(combined[n])+"  "+n+"\n" for n in sorted(combined)).encode()
     with zipfile.ZipFile(out,"x",compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:

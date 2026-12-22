@@ -23,7 +23,8 @@ import (
  "unsafe"
 )
 
-var title = "GamesTech Professional HU – R16.10.3 INTERNAL • 15 játék"
+var releaseLabel = "R16.10.3 INTERNAL"
+var title = "GamesTech Professional HU – "+releaseLabel+" • 15 játék"
 const (
  wmDestroy=0x0002; wmSize=0x0005; wmPaint=0x000F; wmClose=0x0010; wmErase=0x0014
  wmDrawItem=0x002B; wmMeasureItem=0x002C; wmCommand=0x0111; wmTimer=0x0113
@@ -421,7 +422,7 @@ func wndProc(h uintptr,m uint32,w,l uintptr)uintptr{
   if notification!=0{return 0}
   switch id{
   case idDetect:a.startMode("auto");case idBrowse:a.startMode("browse");case idInstall:a.startMode("install");case idDiagnostics:a.startMode("diagnostics");case idRestore:a.startMode("restore");case idExit:a.close();case idPreview:a.previewToggle(true);case idPreviewClose:a.previewToggle(false)
-  case idAbout:pMsgBox.Call(a.hwnd,ptr(utf("GamesTech Professional HU R16.10.3 INTERNAL – natív Win32. Windows és Linux. A fordítások változatlanok; az AION 2 zárolva.")),ptr(utf("Névjegy")),0x40)
+  case idAbout:pMsgBox.Call(a.hwnd,ptr(utf("GamesTech Professional HU "+releaseLabel+" – natív Win32. Windows és Linux. A fordítások változatlanok; az AION 2 zárolva.")),ptr(utf("Névjegy")),0x40)
   case idHelp:pMsgBox.Call(a.hwnd,ptr(utf("Válassz játékot, majd Automatikus felismerés vagy Tallózás. A keresés második kattintásra megszakítható. A kiválasztott játékot a buildvédelem ellenőrzi. Az AION 2 biztonsági okból zárolva.")),ptr(utf("Súgó")),0x40)
   case idLog:a.logFolder();case idUpdate:if a.busy==nil{a.update()}
   };return 0
@@ -432,7 +433,7 @@ func wndProc(h uintptr,m uint32,w,l uintptr)uintptr{
 }
 
 func main(){
- if len(os.Args)>=2&&os.Args[1]=="--planet"{games=[]game{{"planet","The Planet Crafter","Steam v2.210 • V1.2"}};title="GamesTech – The Planet Crafter R16.10.3 INTERNAL"}
+ if len(os.Args)>=2&&os.Args[1]=="--planet"{games=[]game{{"planet","The Planet Crafter","Steam v2.210 • V1.2"}};title="GamesTech – The Planet Crafter "+releaseLabel}
  runtime.LockOSThread()
  defer runtime.UnlockOSThread()
  exe,e:=os.Executable();if e!=nil{return}

@@ -22,6 +22,9 @@
 #include <time.h>
 #include <sys/stat.h>
 
+#ifndef GT_RELEASE_LABEL
+#define GT_RELEASE_LABEL "R16.10.3 INTERNAL"
+#endif
 #define W 1536
 #define H 1024
 #define MAXG 15
@@ -551,8 +554,8 @@ int main(int argc,char** argv){
  if(winw<920)winw=920;
  if(winh<625)winh=625;
  win=XCreateSimpleWindow(d,RootWindow(d,screen),0,0,(unsigned int)winw,(unsigned int)winh,0,BlackPixel(d,screen),BlackPixel(d,screen));
- XStoreName(d,win,planet_mode?"GamesTech – The Planet Crafter R16.10.3 INTERNAL":"GamesTech HU Professional - R16.10.3 INTERNAL");
- Xutf8SetWMProperties(d,win,planet_mode?"GamesTech – The Planet Crafter R16.10.3 INTERNAL":"GamesTech HU Professional - R16.10.3 INTERNAL", "GamesTech HU", NULL,0,NULL,NULL,NULL);
+ XStoreName(d,win,planet_mode?"GamesTech – The Planet Crafter " GT_RELEASE_LABEL:"GamesTech HU Professional - " GT_RELEASE_LABEL);
+ Xutf8SetWMProperties(d,win,planet_mode?"GamesTech – The Planet Crafter " GT_RELEASE_LABEL:"GamesTech HU Professional - " GT_RELEASE_LABEL, "GamesTech HU", NULL,0,NULL,NULL,NULL);
  XSizeHints hint;memset(&hint,0,sizeof hint);hint.flags=PMinSize;hint.min_width=920;hint.min_height=625;XSetWMNormalHints(d,win,&hint);
  Atom wm_delete=XInternAtom(d,"WM_DELETE_WINDOW",False);
  XSetWMProtocols(d,win,&wm_delete,1);

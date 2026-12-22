@@ -1,0 +1,129 @@
+name: R16.10.3 owner production preparation (NEVER PUBLISH)
+on:
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: Exact reviewed candidate Git SHA (40 lowercase hex)
+        required: true
+      mode:
+        description: Verify only by default; staged-sign requires protected owner approval
+        type: choice
+        options: [verify-only, staged-sign]
+        default: verify-only
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: hu-r16103-production-prepare
+  cancel-in-progress: false
+jobs:
+  owner-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GAMESTECH_UPDATE_PUBLIC_KEY_HEX: ${{ vars.GAMESTECH_UPDATE_PUBLIC_KEY_HEX }}
+      GAMESTECH_UPDATE_AUTH_ORIGIN: ${{ vars.GAMESTECH_UPDATE_AUTH_ORIGIN }}
+      GAMESTECH_UPDATE_CURRENT_SEQUENCE: '3'
+      GAMESTECH_UPDATE_CURRENT_VERSION: '2.0.34-r16.10-3-native-rust'
+      EXPECTED_SHA: ${{ inputs.expected_commit }}
+      ACTOR: ${{ github.actor }}
+      TRIGGER_ACTOR: ${{ github.triggering_actor }}
+      REPOSITORY_OWNER: ${{ github.repository_owner }}
+    steps:
+      - name: Require actual owner and exact reviewed draft commit
+        run: |
+          set -euo pipefail
+          test "$ACTOR" = "$REPOSITORY_OWNER"
+          test "$TRIGGER_ACTOR" = "$REPOSITORY_OWNER"
+          test "$GITHUB_REPOSITORY" = hutoczky/GamesTech-Professional-HU
+          test "$GITHUB_REF" = refs/heads/candidate/r16103-rust-runtime
+          [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$EXPECTED_SHA" = "$GITHUB_SHA"
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          python3 releases/r16.10.3/native-package/production_release.py self-test
+          python3 releases/r16.10.3/native-package/production_release.py preflight
+  native-source:
+    needs: owner-preflight
+    uses: ./.github/workflows/r16103-rust-candidate.yml
+  exact-production-zip:
+    needs: owner-preflight
+    uses: ./.github/workflows/r16103-native-internal-package.yml
+    with:
+      production: true
+      public_key_hex: ${{ vars.GAMESTECH_UPDATE_PUBLIC_KEY_HEX }}
+      auth_origin: ${{ vars.GAMESTECH_UPDATE_AUTH_ORIGIN }}
+  protected-staged-signer:
+    if: inputs.mode == 'staged-sign'
+    needs: [owner-preflight, native-source, exact-production-zip]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: hu-production-signer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r16103-PRODUCTION-CANDIDATE-NOT-PUBLISHED
+          path: candidate
+      - name: Rehash exact tested archive before secret access
+        working-directory: candidate
+        run: sha256sum -c *.zip.sha256
+      - name: Sign exact tested manifest (staged; no publish API)
+        env:
+          GAMESTECH_RELEASE_MODE: production
+          GAMESTECH_UPDATE_PUBLIC_KEY_HEX: ${{ vars.GAMESTECH_UPDATE_PUBLIC_KEY_HEX }}
+          GAMESTECH_UPDATE_AUTH_ORIGIN: ${{ vars.GAMESTECH_UPDATE_AUTH_ORIGIN }}
+          GAMESTECH_UPDATE_CURRENT_SEQUENCE: '3'
+          GAMESTECH_UPDATE_CURRENT_VERSION: '2.0.34-r16.10-3-native-rust'
+          GAMESTECH_SIGNING_APPROVED: ${{ vars.GAMESTECH_SIGNING_APPROVED }}
+          GAMESTECH_SIGNING_ISSUED_AT: ${{ vars.GAMESTECH_SIGNING_ISSUED_AT }}
+          GAMESTECH_SIGNING_SEED_HEX: ${{ secrets.GAMESTECH_SIGNING_SEED_HEX }}
+        run: |
+          set -euo pipefail
+          set +x
+          python3 releases/r16.10.3/native-package/production_release.py sign candidate/GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX.zip staged-signed.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r16103-STAGED-SIGNED-MANIFEST-NOT-PUBLISHED
+          path: staged-signed.json
+          retention-days: 7
+          if-no-files-found: error
+  verify-signed-with-actual-binaries:
+    needs: [protected-staged-signer, exact-production-zip]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: r16103-PRODUCTION-CANDIDATE-NOT-PUBLISHED
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          name: r16103-STAGED-SIGNED-MANIFEST-NOT-PUBLISHED
+          path: staged
+      - name: Verify signed archive through actual Linux compiled trust root
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          (cd candidate; sha256sum -c *.zip.sha256)
+          unzip -q candidate/*.zip -d candidate
+          root=candidate/GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX
+          "$root/gamestech-hu-native" release-verify --zip candidate/GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX.zip --manifest staged/staged-signed.json
+      - name: Verify signed archive through actual native Windows compiled trust root
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $zip=(Get-ChildItem candidate/*.zip).FullName
+          Expand-Archive -LiteralPath $zip -DestinationPath candidate
+          & candidate/GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX/gamestech-hu-native.exe release-verify --zip $zip --manifest staged/staged-signed.json
+          if ($LASTEXITCODE -ne 0) {throw 'Native Windows signed archive verify failed'}

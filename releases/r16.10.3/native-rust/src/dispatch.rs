@@ -71,7 +71,14 @@ pub fn audit(root:PathBuf)->Result<i32>{
     if !elite_exception{bail!("A jóváhagyott változatlan Elite kivétel hiányzik.")}
     println!("[OK] Jelölt SHA-256 és komponens-adatok; kizárólag az Elite örökölt patcher tartalmaz beágyazott Python 3.11-et.");
     println!("[KORLÁTOZÁS] Elite Windows ANSI CP1250/UTF-8 előfeltétel; egyéb kódlapon nincs játékfájl-módosítás. Támogatott kódlapon játékbeli teszt még szükséges.");
-    println!("[MEGÁLLÍTÁS] Belső jelölt: éles aláírás, hitelesítés és teljes kiadási ellenőrzés hiányzik.");Ok(33)
+    if option_env!("GAMESTECH_RELEASE_MODE")==Some("production") {
+        let (key,seq,version)=crate::updater::trust()?;
+        let origin=crate::update_auth::base(option_env!("GAMESTECH_UPDATE_AUTH_ORIGIN").context("Hiányzó hitelesítési origin")?)?;
+        let meta:serde_json::Value=serde_json::from_slice(&fs::read(f::checked_path(&root,Path::new("release_manifest.json"))?)?)?;
+        let hex=key.iter().map(|b|format!("{b:02x}")).collect::<String>();
+        if meta["version"].as_str()!=Some(version)||meta["sequence"].as_u64()!=Some(seq)||meta["public_key_hex"].as_str()!=Some(hex.as_str())||meta["auth_origin"].as_str()!=Some(origin.origin().ascii_serialization().as_str())||meta["release_blocked"].as_bool()!=Some(false){bail!("Eltérő beépített kiadási konfiguráció")}
+        println!("[OK] Kiadási mód, csomag és nyilvános bizalmi konfiguráció ellenőrizve; ez nem éles közzététel.");Ok(0)
+    }else{println!("[MEGÁLLÍTÁS] Belső jelölt: éles aláírás, hitelesítés és teljes kiadási ellenőrzés hiányzik.");Ok(33)}
 }
 pub fn run(root:PathBuf,id:&str,action:&str,game:PathBuf)->Result<i32>{
     if !["install","diagnostics","restore"].contains(&action){bail!("Ismeretlen HUB művelet")}

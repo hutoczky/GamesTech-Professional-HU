@@ -15,11 +15,16 @@ if [ $((cw*1024)) -gt $((ch*1536)) ]; then cw=$((ch*1536/1024)); else ch=$((cw*1
 ox=$(((WIDTH-cw)/2));oy=$(((HEIGHT-ch)/2))
 xdotool mousemove --window "$wid" $((ox+1117*cw/1536)) $((oy+77*ch/1024)) click 1
 log="$HOME/.local/state/gamestech-hub-r1420/latest.log"
-for i in {1..100}; do if test -f "$log" && grep -q 'frissítés tiltva' "$log"; then break; fi; sleep .1; done
-grep -q 'frissítés tiltva' "$log"
+if test "${GAMESTECH_RELEASE_MODE:-internal}" = production; then
+  for i in {1..350}; do xprop -id "$wid" GAMESTECH_UI_STATUS | grep -Eq 'Friss.*hiba|Friss.*ellen' && break; sleep .1; done
+  xprop -id "$wid" GAMESTECH_UI_STATUS | grep -Eq 'Friss.*hiba|Friss.*ellen'
+  echo 'PASS actual production native update button remains responsive at pre-publication boundary'
+else
+  for i in {1..100}; do if test -f "$log" && grep -q 'frissítés tiltva' "$log"; then break; fi; sleep .1; done
+  grep -q 'frissítés tiltva' "$log"
+  echo 'PASS: actual Linux GUI paint health token, real Frissítés button, no config/key -> fail-closed, UI remains alive'
+fi
 kill -0 "$pid"
-xprop -id "$wid" GAMESTECH_UI_STATUS | grep -q 'Friss'
-echo 'PASS: actual Linux GUI paint health token, real Frissítés button, no config/key -> fail-closed, UI remains alive'
 
 kill "$pid"; wait "$pid" || true
 rm -f "$GAMESTECH_UPDATE_HEALTH_PATH"

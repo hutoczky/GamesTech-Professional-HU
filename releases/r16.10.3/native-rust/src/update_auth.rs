@@ -18,7 +18,7 @@ struct Poll{status:String,access_token:Option<String>}
 #[serde(deny_unknown_fields)]
 struct Grant{url:String,sha256:String,sequence:u64,expires_at:i64}
 fn token(s:&str)->bool{(20..=512).contains(&s.len())&&s.bytes().all(|c|c.is_ascii_alphanumeric()||matches!(c,b'-'|b'_'|b'.'|b'~'))}
-fn base(raw:&str)->Result<Url>{let u=Url::parse(raw)?;if u.scheme()!="https"||!u.username().is_empty()||u.password().is_some()||u.port().is_some()||u.query().is_some()||u.fragment().is_some()||u.path()!="/"{bail!("Érvénytelen központi hitelesítési origin")};Ok(u)}
+pub(crate) fn base(raw:&str)->Result<Url>{let u=Url::parse(raw)?;if u.scheme()!="https"||!u.username().is_empty()||u.password().is_some()||u.port().is_some()||u.query().is_some()||u.fragment().is_some()||u.path()!="/"{bail!("Érvénytelen központi hitelesítési origin")};Ok(u)}
 fn device_valid(d:&Device,origin:&Url)->Result<Url>{
     if !token(&d.device_code)||d.user_code.len()<4||d.user_code.len()>20||!d.user_code.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'-')||!(30..=600).contains(&d.expires_in)||!(2..=30).contains(&d.interval){bail!("Érvénytelen HUB hitelesítési kihívás")}
     let uri=Url::parse(&d.verification_uri)?;
