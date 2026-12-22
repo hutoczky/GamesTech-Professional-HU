@@ -27,7 +27,7 @@
 #define MAXG 15
 
 typedef struct { const char* id;const char* name;const char* ver; const char* appid; const char* marker; } Game;
-static const Game games[MAXG] = {
+static Game games[MAXG] = {
  {"dune","Dune: Awakening","V1.6 ELŐZETES","1172710","DuneSandbox/Content/Paks"},
  {"honeycomb","Honeycomb","V2.1 PROFESSIONAL","1510440","Honeycomb/Content/Paks"},
  {"starfield","Starfield","V11.3.17 / HU PRO","1716740","Starfield.exe"},
@@ -57,7 +57,7 @@ static char root[PATH_MAX],state[PATH_MAX],logpath[PATH_MAX];
 static char paths[MAXG][PATH_MAX];
 static char status_line[512]="Készen áll.";
 static char detail_line[2000]="Az automatikus keresés csak gombnyomásra indul. A telepítő a frissített fordítómodult használja.";
-static int selected=0,scrolloff=0,busy=0,mode=0,shutdown_requested=0,painted=0,health_sent=0;
+static int selected=0,scrolloff=0,busy=0,mode=0,shutdown_requested=0,painted=0,health_sent=0,game_count=MAXG,planet_mode=0;
 static pid_t child=0;
 static char child_action[32]={0};
 static int bg_index=-1;
@@ -253,8 +253,8 @@ static void blit(Image* im,int x,int y,int w,int h){
 }
 static void cleanline(char* s){for(size_t i=0;s[i];i++)if(s[i]=='\n'||s[i]=='\r'||s[i]=='\t')s[i]=' ';}
 static void statefile(char* target,size_t size){snprintf(target,size,"%s/paths.tsv",state);}
-static void savepaths(){char file[PATH_MAX];statefile(file,sizeof file);FILE* f=fopen(file,"w");if(!f)return;for(int i=0;i<MAXG;i++)if(*paths[i])fprintf(f,"%s\t%s\n",games[i].id,paths[i]);fclose(f);}
-static void loadpaths(){char file[PATH_MAX];statefile(file,sizeof file);FILE* f=fopen(file,"r");if(!f)return;char line[PATH_MAX+80];while(fgets(line,sizeof line,f)){char *tab=strchr(line,'\t');if(!tab)continue;*tab++=0;char* nl=strchr(tab,'\n');if(nl)*nl=0;for(int i=0;i<MAXG;i++)if(!strcmp(line,games[i].id))snprintf(paths[i],sizeof paths[i],"%s",tab);}fclose(f);}
+static void savepaths(){char file[PATH_MAX];statefile(file,sizeof file);FILE* f=fopen(file,"w");if(!f)return;for(int i=0;i<game_count;i++)if(*paths[i])fprintf(f,"%s\t%s\n",games[i].id,paths[i]);fclose(f);}
+static void loadpaths(){char file[PATH_MAX];statefile(file,sizeof file);FILE* f=fopen(file,"r");if(!f)return;char line[PATH_MAX+80];while(fgets(line,sizeof line,f)){char *tab=strchr(line,'\t');if(!tab)continue;*tab++=0;char* nl=strchr(tab,'\n');if(nl)*nl=0;for(int i=0;i<game_count;i++)if(!strcmp(line,games[i].id))snprintf(paths[i],sizeof paths[i],"%s",tab);}fclose(f);}
 static void status(const char* a,const char* b){snprintf(status_line,sizeof status_line,"%s",a);snprintf(detail_line,sizeof detail_line,"%s",b);cleanline(status_line);cleanline(detail_line);}
 typedef struct{int idx;unsigned int accent;const char *theme,*note;} VisualCard;
 static const VisualCard visual_cards[]={
@@ -262,7 +262,7 @@ static const VisualCard visual_cards[]={
  {12,0xffbc62,"LAKÓAUTÓ • UTAZÁS • TÚLÉLÉS","V3 • 1307 magyar sor"},
  {14,0xffa64c,"JÁRMŰVEK • PÁLYÁK • SZIMULÁCIÓ","R99 • 30 343 magyar rekord (részleges)"}
 };
-static const VisualCard *visual_card(int i){for(size_t n=0;n<sizeof visual_cards/sizeof visual_cards[0];n++)if(visual_cards[n].idx==i)return &visual_cards[n];return NULL;}
+static const VisualCard *visual_card(int i){if(planet_mode)return NULL;for(size_t n=0;n<sizeof visual_cards/sizeof visual_cards[0];n++)if(visual_cards[n].idx==i)return &visual_cards[n];return NULL;}
 static void load_selected(){if(bg_index==selected)return;char p[PATH_MAX];freeimg(&bg);freeimg(&hero);snprintf(p,sizeof p,"%s/assets/%s.png",root,games[selected].id);readpng(p,&bg);if(visual_card(selected)){snprintf(p,sizeof p,"%s/assets/visual_%s.png",root,games[selected].id);readpng(p,&hero);}bg_index=selected;}
 static int preview_open=0;
 // Fit the complete image into the same frame at any window aspect ratio.
@@ -296,7 +296,7 @@ static void render_visual_card(const VisualCard *v){
  textfit(367,495,"KÖZÖSSÉGI FORDÍTÁS",405,v->accent,f_small);
  rectscale(802,134,697,396,0x04101a,0x28586e);fit_image(&hero,808,140,685,384);frameaccent(802,134,697,396,v->accent);
  if(!hero.pixels)textfit(875,340,"Játékkép nem érhető el",580,0xaec6d4,f_title);
- textfit(808,555,"JÁTÉKSPECIFIKUS KÉP  •  ELŐNÉZET A BAL OLDALI KÉPPEL",685,0x8cdfeb,f_small);
+ textfit(808,555,"JÁTÉK IHLETTE ILLUSZTRÁCIÓ • ELŐNÉZET",685,0x8cdfeb,f_small);
  rectscale(740,766,770,140,0x071624,0x2a7088);frameaccent(740,766,770,140,v->accent);
  box(Px(757),Py(790),Sx(5),Sy(82),v->accent);textfit(775,817,games[selected].name,455,0xffffff,f_title);textfit(775,850,v->theme,455,v->accent,f_small);
  fit_image(&hero,1266,774,237,124);
@@ -319,12 +319,13 @@ static void render(){
   XFlush(d);return;
  }
  blit(&bg,0,0,W,H);
+ if(planet_mode){rectscale(325,110,1197,469,0x071624,0x2a7088);textfit(370,220,"THE PLANET CRAFTER",1050,0xf5fbff,f_hero);textfit(370,300,"MAGYAR FORDÍTÁS  •  STEAM V2.210",1050,0x9de8f6,f_title);textfit(370,390,"Natív, ellenőrzött Unity TextAsset telepítés",1050,0xffffff,f_body);}
  const VisualCard *v=visual_card(selected);if(v&&hero.pixels)render_visual_card(v);
  if(selected==3)frameaccent(325,110,1197,469,0x37b9e8);
  // High-contrast, legible title/version layer; keep original artwork unmodified.
  const int top=112,step=68,visible=10;
  for(int j=0;j<visible;j++){
-  int i=scrolloff+j;if(i>=MAXG)break;
+  int i=scrolloff+j;if(i>=game_count)break;
   int y=top+j*step,sel=(i==selected);
   rectscale(14,y,310,62,sel?0x292316:0x061c2e,sel?0xffc44e:0x378db6);
   rectscale(19,y+3,96,56,0x020a12,sel?0xffc44e:0x378db6);
@@ -339,7 +340,7 @@ static void render(){
  }
  // Replace outdated text baked into the source artwork for these two updated games.
  // Only overlay known old-version badge positions; do not modify any art files.
- if(selected==0){
+ if(!planet_mode&&selected==0){
   rectscale(418,321,282,37,0x03182b,0x16b8ee);
   textfit(430,347,"1.6.05.1 / 1.6.05.0",250,0xffffff,f_small);
   rectscale(410,365,560,94,0x081824,0x16b8ee);
@@ -410,6 +411,7 @@ static void newchild_path(const char* action,const char* path){
   FILE* f=fopen(logpath,"w");if(f){dup2(fileno(f),STDOUT_FILENO);dup2(fileno(f),STDERR_FILENO);fclose(f);}
   char script[PATH_MAX];snprintf(script,sizeof script,"%s/dispatch_linux.sh",root);
   if(!strcmp(action,"update")){char exe[PATH_MAX],pid[32];snprintf(exe,sizeof exe,"%s/gamestech-hu-native",root);snprintf(pid,sizeof pid,"%ld",(long)getppid());execl(exe,exe,"update","--root",root,"--platform","linux","--parent-pid",pid,(char*)NULL);}
+  else if(planet_mode){char exe[PATH_MAX],component[PATH_MAX];snprintf(exe,sizeof exe,"%s/gamestech-hu-native",root);snprintf(component,sizeof component,"%s/KULON_TELEPITO/PlanetCrafter",root);if(!strcmp(action,"detect"))execl(exe,exe,"planet-detect",(char*)NULL);else if(!strcmp(action,"resolve"))execl(exe,exe,"planet-resolve","--path",path,(char*)NULL);else execl(exe,exe,"planet",action,"--game",path,"--component",component,(char*)NULL);}
   else if(!strcmp(action,"detect")) execl("/usr/bin/bash","bash",script,"--detect",games[selected].id,(char*)NULL);
   else if(!strcmp(action,"resolve")) execl("/usr/bin/bash","bash",script,"--resolve",games[selected].id,path,(char*)NULL);
   else execl("/usr/bin/bash","bash",script,action,games[selected].id,path,(char*)NULL);
@@ -472,7 +474,7 @@ static void eventclick(int x,int y,int button){
   if(button==Button1 && inside(x,y,1231,42,1466,91)){preview_open=0;render();}
   return;
  }
- if(button==4||button==5){if(inside(x,y,0,80,315,900)){scrolloff+=(button==4?-1:1);if(scrolloff<0)scrolloff=0;if(scrolloff>MAXG-10)scrolloff=MAXG-10;render();}return;}
+ if(button==4||button==5){if(inside(x,y,0,80,315,900)){scrolloff+=(button==4?-1:1);if(scrolloff<0)scrolloff=0;if(scrolloff>(game_count>10?game_count-10:0))scrolloff=(game_count>10?game_count-10:0);render();}return;}
  if(button!=1)return;
  if(inside(x,y,593,764,721,797)){
   if(access(logpath,R_OK)==0){
@@ -484,9 +486,9 @@ static void eventclick(int x,int y,int button){
  if(busy)return;
  if(inside(x,y,14,112,324,792)){
   int offset=(y-112)/68,ind=scrolloff+offset;
-  if(ind>=0&&ind<MAXG&&((y-112)%68)<62){selected=ind;preview_open=inside(x,y,19,112+68*offset+3,115,112+68*offset+59);status("Készen áll.","Az automatikus felismerés csak külön kattintásra indul.");render();return;}
+  if(ind>=0&&ind<game_count&&((y-112)%68)<62){selected=ind;preview_open=inside(x,y,19,112+68*offset+3,115,112+68*offset+59);status("Készen áll.","Az automatikus felismerés csak külön kattintásra indul.");render();return;}
  }
- if(inside(x,y,14,792,324,852)){scrolloff=(scrolloff==MAXG-10?0:MAXG-10);render();return;}
+ if(inside(x,y,14,792,324,852)){scrolloff=(scrolloff==(game_count>10?game_count-10:0)?0:(game_count>10?game_count-10:0));render();return;}
  if(inside(x,y,1045,56,1190,98)){newchild_path("update",root);return;}
  if(inside(x,y,1117,620,1336,664)){newchild("detect");return;}
  if(inside(x,y,1345,620,1508,664)||inside(x,y,338,620,1110,664)){browse();return;}
@@ -530,14 +532,15 @@ int main(int argc,char** argv){
  const char* current=setlocale(LC_CTYPE,NULL);
  if(!current || (!strstr(current,"UTF-8") && !strstr(current,"utf8")))setlocale(LC_ALL,"C.UTF-8");
  findroot(argv[0]);
+ if(argc>=2&&!strcmp(argv[1],"--planet")){planet_mode=1;game_count=1;games[0]=(Game){"planet","The Planet Crafter","Steam v2.210 • V1.2","1284190","Planet Crafter_Data/resources.assets"};}
  const char* home=getenv("HOME");if(!home)home="/tmp";
- snprintf(state,sizeof state,"%s/.local/state/gamestech-hub-r1420",home);
+ snprintf(state,sizeof state,"%s/.local/state/gamestech-hub-r1420%s",home,planet_mode?"/planet":"");
  ensure_state_dir(state);
  snprintf(logpath,sizeof logpath,"%s/latest.log",state);
  loadpaths();
  if(argc>=3 && !strcmp(argv[1],"--select")){
-  for(int i=0;i<MAXG;i++)if(!strcmp(argv[2],games[i].id)){
-   selected=i;scrolloff=(i>=10?MAXG-10:0);break;
+  for(int i=0;i<game_count;i++)if(!strcmp(argv[2],games[i].id)){
+   selected=i;scrolloff=(i>=10?(game_count>10?game_count-10:0):0);break;
   }
  }
  d=XOpenDisplay(NULL);if(!d){fprintf(stderr,"No X11 / XWayland display available\n");return 2;}
@@ -548,8 +551,8 @@ int main(int argc,char** argv){
  if(winw<920)winw=920;
  if(winh<625)winh=625;
  win=XCreateSimpleWindow(d,RootWindow(d,screen),0,0,(unsigned int)winw,(unsigned int)winh,0,BlackPixel(d,screen),BlackPixel(d,screen));
- XStoreName(d,win,"GamesTech HU Professional - R16.10.3 INTERNAL");
- Xutf8SetWMProperties(d,win,"GamesTech HU Professional - R16.10.3 INTERNAL", "GamesTech HU", NULL,0,NULL,NULL,NULL);
+ XStoreName(d,win,planet_mode?"GamesTech – The Planet Crafter R16.10.3 INTERNAL":"GamesTech HU Professional - R16.10.3 INTERNAL");
+ Xutf8SetWMProperties(d,win,planet_mode?"GamesTech – The Planet Crafter R16.10.3 INTERNAL":"GamesTech HU Professional - R16.10.3 INTERNAL", "GamesTech HU", NULL,0,NULL,NULL,NULL);
  XSizeHints hint;memset(&hint,0,sizeof hint);hint.flags=PMinSize;hint.min_width=920;hint.min_height=625;XSetWMNormalHints(d,win,&hint);
  Atom wm_delete=XInternAtom(d,"WM_DELETE_WINDOW",False);
  XSetWMProtocols(d,win,&wm_delete,1);
@@ -558,7 +561,7 @@ int main(int argc,char** argv){
  fallback=XLoadQueryFont(d,"-*-helvetica-medium-r-normal--17-*-*-*-*-*-iso8859-2");
  if(!fallback)fallback=XLoadQueryFont(d,"fixed");
  update_canvas();resize_fonts();
- for(int i=0;i<MAXG;i++){char p[PATH_MAX];snprintf(p,sizeof p,"%s/assets/thumb_%s.png",root,games[i].id);readpng(p,&thumbs[i]);}
+ for(int i=0;i<game_count;i++){char p[PATH_MAX];snprintf(p,sizeof p,"%s/assets/thumb_%s.png",root,games[i].id);readpng(p,&thumbs[i]);}
  XMapWindow(d,win);render();const char* notice=getenv("GAMESTECH_UPDATE_NOTICE");if(notice&&*notice){status(notice,"");render();}
  int running=1;if(argc==2&&!strcmp(argv[1],"--open-update"))newchild_path("update",root);
  while(running&&!shutdown_requested){
@@ -567,7 +570,7 @@ int main(int argc,char** argv){
    if(e.type==Expose && e.xexpose.count==0){render();painted=1;}
    else if(e.type==ConfigureNotify){if(winw!=e.xconfigure.width||winh!=e.xconfigure.height){winw=e.xconfigure.width;winh=e.xconfigure.height;update_canvas();resize_fonts();render();}}
    else if(e.type==ButtonPress)eventclick(e.xbutton.x,e.xbutton.y,e.xbutton.button);
-   else if(e.type==KeyPress){KeySym key=XLookupKeysym(&e.xkey,0);if(preview_open){if(key==XK_Escape||key==XK_Return){preview_open=0;render();}}else if(key==XK_Escape){if(!busy||mode==1)running=0;else{status("Telepítés folyamatban.","A biztonságos befejezésig az ablak nyitva marad.");render();}}else if((key==XK_p||key==XK_P)&&!busy){preview_open=1;render();}else if(key==XK_Return && !busy){newchild("detect");}else if(key==XK_Up){if(scrolloff>0)scrolloff--;render();}else if(key==XK_Down){if(scrolloff<MAXG-10)scrolloff++;render();}}
+   else if(e.type==KeyPress){KeySym key=XLookupKeysym(&e.xkey,0);if(preview_open){if(key==XK_Escape||key==XK_Return){preview_open=0;render();}}else if(key==XK_Escape){if(!busy||mode==1)running=0;else{status("Telepítés folyamatban.","A biztonságos befejezésig az ablak nyitva marad.");render();}}else if((key==XK_p||key==XK_P)&&!busy){preview_open=1;render();}else if(key==XK_Return && !busy){newchild("detect");}else if(key==XK_Up){if(scrolloff>0)scrolloff--;render();}else if(key==XK_Down){if(scrolloff<(game_count>10?game_count-10:0))scrolloff++;render();}}
    else if(e.type==ClientMessage && (Atom)e.xclient.data.l[0]==wm_delete){if(!busy||mode==1)running=0;else{status("Telepítés folyamatban.","A biztonságos befejezésig az ablak nyitva marad.");render();}}
    else if(e.type==DestroyNotify)running=0;
   }
@@ -575,6 +578,6 @@ int main(int argc,char** argv){
   struct timespec pause={0,120000000};nanosleep(&pause,NULL);
  }
  if(busy&&child>0)kill(child,SIGTERM);
- freeimg(&bg);freeimg(&hero);for(int i=0;i<MAXG;i++)freeimg(&thumbs[i]);
+ freeimg(&bg);freeimg(&hero);for(int i=0;i<game_count;i++)freeimg(&thumbs[i]);
  XFreeGC(d,gc);XDestroyWindow(d,win);XCloseDisplay(d);return 0;
 }

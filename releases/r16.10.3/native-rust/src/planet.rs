@@ -78,9 +78,20 @@ fn rebuild(src:&Path,out:&Path,p:&Parsed,new:&[u8])->Result<()>{
     let end=p.offset+p.target.offset+span;r.seek(SeekFrom::Start(end))?;copy_count(&mut r,&mut w,p.len-end)?;w.sync_all()?;drop(w);
     let q=parse(out)?;if q.script!=new||q.target.id!=p.target.id||q.objects.len()!=p.objects.len()||q.tail!=p.tail{bail!("Planet Crafter natív TextAsset visszaolvasás sikertelen")};Ok(())
 }
-fn locate(game:PathBuf)->Result<PathBuf>{
+pub fn locate(game:PathBuf)->Result<PathBuf>{
     let p=if game.is_file(){game}else if game.file_name().is_some_and(|x|x=="Planet Crafter_Data"){game.join("resources.assets")}else{game.join("Planet Crafter_Data/resources.assets")};
     f::reject_links(&p)?;if !p.is_file(){bail!("Hiányzó Planet Crafter resources.assets")};Ok(fs::canonicalize(p)?)
+}
+pub fn detect()->Result<PathBuf>{
+    let home=PathBuf::from(std::env::var_os(if cfg!(windows){"USERPROFILE"}else{"HOME"}).context("Hiányzó felhasználói könyvtár")?);
+    let mut roots=vec![home.join(".steam/steam"),home.join(".steam/root"),home.join(".local/share/Steam"),home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam")];
+    #[cfg(windows)] {for key in ["ProgramFiles(x86)","ProgramFiles","LOCALAPPDATA"]{if let Some(v)=std::env::var_os(key){roots.push(PathBuf::from(v).join("Steam"))}}}
+    let re=regex::Regex::new(r#"\"path\"\s+\"([^\"\r\n]+)\""#)?;
+    for r in roots.clone(){if let Ok(t)=fs::read_to_string(r.join("steamapps/libraryfolders.vdf")){for cap in re.captures_iter(&t){let p=PathBuf::from(cap[1].replace("\\\\","\\"));if !roots.contains(&p){roots.push(p)}}}}
+    let mut found=BTreeSet::new();
+    for root in roots{let sp=root.join("steamapps");let mf=sp.join("appmanifest_1284190.acf");if let Ok(a)=vdf::appstate(&mf){if a.text("appid")?!=Some("1284190"){continue}if let Some(n)=a.text("installdir")?{if Path::new(n).components().count()!=1||n==".."||n=="."{continue}if let Ok(p)=locate(sp.join("common").join(n)){found.insert(p);}}}}
+    if found.len()!=1{bail!("Nem található egyértelmű Planet Crafter Steam telepítés; tallózd be a játékot.")}
+    Ok(found.into_iter().next().unwrap())
 }
 fn running()->Result<()>{
     #[cfg(windows)] {let o=std::process::Command::new("tasklist.exe").args(["/FI","IMAGENAME eq Planet Crafter.exe","/NH"]).output()?;if !o.status.success(){bail!("Nem ellenőrizhető a játék futása")};if String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains("planet crafter.exe"){bail!("A Planet Crafter fut; zárd be.")}}

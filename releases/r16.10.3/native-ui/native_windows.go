@@ -23,7 +23,7 @@ import (
  "unsafe"
 )
 
-const title = "GamesTech Professional HU – R16.10.3 INTERNAL • 15 játék"
+var title = "GamesTech Professional HU – R16.10.3 INTERNAL • 15 játék"
 const (
  wmDestroy=0x0002; wmSize=0x0005; wmPaint=0x000F; wmClose=0x0010; wmErase=0x0014
  wmDrawItem=0x002B; wmMeasureItem=0x002C; wmCommand=0x0111; wmTimer=0x0113
@@ -263,7 +263,7 @@ func (x *app) accent(dc uintptr,l,t,w,h int32,c uint32){
 }
 type visualCard struct{idx int;accent uint32;theme,note string}
 var visualCards=[]visualCard{{10,0x68BFFF,"ŰRREPÜLÉS • FELFEDEZÉS","V1.2 STUDIO QA"},{12,0xFFBC62,"LAKÓAUTÓ • UTAZÁS • TÚLÉLÉS","V3 • 1307 magyar sor"},{14,0xFFA64C,"JÁRMŰVEK • PÁLYÁK • SZIMULÁCIÓ","R99 • 30 343 magyar rekord (részleges)"}}
-func visualFor(i int)*visualCard{for n:=range visualCards{if visualCards[n].idx==i{return &visualCards[n]}};return nil}
+func visualFor(i int)*visualCard{if games[i].id=="planet"{return nil};for n:=range visualCards{if visualCards[n].idx==i{return &visualCards[n]}};return nil}
 func (x *app) labelAt(dc uintptr,l,t,w,h int32,s string,f uintptr,c uint32){drawText(dc,x.rr(l,t,w,h),s,0x20|0x4|0x8000,f,c)}
 func (x *app) renderVisual(dc uintptr,v *visualCard){
  x.panel(dc,325,110,1197,469,0x071624,0x2A7088);x.accent(dc,325,110,1197,469,v.accent)
@@ -277,7 +277,7 @@ func (x *app) renderVisual(dc uintptr,v *visualCard){
  x.labelAt(dc,367,472,405,32,"KÖZÖSSÉGI FORDÍTÁS",x.smallFont,v.accent)
  x.panel(dc,802,134,697,396,0x04101A,0x28586E);blit(dc,x.rr(808,140,685,384),x.hero,true);x.accent(dc,802,134,697,396,v.accent)
  if x.hero==nil{x.labelAt(dc,875,305,580,60,"Játékkép nem érhető el",x.font,0xAEC6D4)}
- x.labelAt(dc,808,535,685,34,"JÁTÉKSPECIFIKUS KÉP  •  ELŐNÉZET",x.smallFont,0x8CDFEB)
+ x.labelAt(dc,808,535,685,34,"JÁTÉK IHLETTE ILLUSZTRÁCIÓ • ELŐNÉZET",x.smallFont,0x8CDFEB)
  x.panel(dc,740,766,770,140,0x071624,0x2A7088);x.accent(dc,740,766,770,140,v.accent);fill(dc,x.rr(757,790,5,82),v.accent)
  x.labelAt(dc,775,792,455,34,games[x.selected].name,x.font,0xFFFFFF);x.labelAt(dc,775,826,455,34,v.theme,x.smallFont,v.accent)
  blit(dc,x.rr(1266,774,237,124),x.hero,true)
@@ -285,7 +285,7 @@ func (x *app) renderVisual(dc uintptr,v *visualCard){
 func (x *app) render(dc uintptr){
  rc:=rect{0,0,x.w,x.h};fill(dc,rc,0x020A13);x.updateCanvas()
  if x.preview{r:=x.rr(45,105,1446,840);if visualFor(x.selected)!=nil&&x.hero!=nil{blit(dc,r,x.hero,true)}else{blit(dc,r,x.bg,true)}}else{
-  blit(dc,x.rr(0,0,1536,1024),x.bg,true);if v:=visualFor(x.selected);v!=nil&&x.hero!=nil{x.renderVisual(dc,v)};if x.selected==3{x.accent(dc,325,110,1197,469,0x37B9E8)}
+  blit(dc,x.rr(0,0,1536,1024),x.bg,true);if games[x.selected].id=="planet"{x.panel(dc,325,110,1197,469,0x071624,0x2A7088);x.labelAt(dc,370,180,1050,70,"THE PLANET CRAFTER",x.heroFont,0xF5FBFF);x.labelAt(dc,370,270,1050,45,"MAGYAR FORDÍTÁS  •  STEAM V2.210",x.font,0x9DE8F6);x.labelAt(dc,370,390,1050,50,"Natív, ellenőrzött Unity TextAsset telepítés",x.font,0xFFFFFF)};if v:=visualFor(x.selected);v!=nil&&x.hero!=nil{x.renderVisual(dc,v)};if x.selected==3{x.accent(dc,325,110,1197,469,0x37B9E8)}
  }
 }
 func (x *app) paint(){
@@ -346,7 +346,7 @@ func (x *app) runJob(ctx context.Context,j *job,path string){
  if j.mode=="browse"{script="gamestech_browse_windows.ps1";args=nil}
  full:=append([]string{"-NoProfile","-NonInteractive","-STA","-ExecutionPolicy","Bypass","-File",filepath.Join(x.root,script)},args...)
  if e:=os.MkdirAll(x.logs,0700);e==nil{tag:=games[j.idx].id+"_"+time.Now().Format("20060102_150405.000000000")+"_"+fmt.Sprint(os.Getpid())+"_"+fmt.Sprint(j.token);j.out.file,_=os.OpenFile(filepath.Join(x.logs,tag+".out.log"),os.O_CREATE|os.O_WRONLY|os.O_EXCL,0600);j.err.file,_=os.OpenFile(filepath.Join(x.logs,tag+".err.log"),os.O_CREATE|os.O_WRONLY|os.O_EXCL,0600)}else{_,_=j.err.Write([]byte("Naplómappa: "+e.Error()+"\n"))}
- cmd:=exec.CommandContext(ctx,x.powershell,full...);if j.mode=="update"{cmd=exec.CommandContext(ctx,filepath.Join(x.root,"gamestech-hu-native.exe"),"update","--root",x.root,"--platform","windows","--parent-pid",fmt.Sprint(os.Getpid()))};cmd.Dir=x.root;cmd.SysProcAttr=&syscall.SysProcAttr{HideWindow:true,CreationFlags:0x08000000};cmd.WaitDelay=2*time.Second;cmd.Stdin=nil;cmd.Stdout=j.out;cmd.Stderr=j.err
+ cmd:=exec.CommandContext(ctx,x.powershell,full...);if j.mode=="update"{cmd=exec.CommandContext(ctx,filepath.Join(x.root,"gamestech-hu-native.exe"),"update","--root",x.root,"--platform","windows","--parent-pid",fmt.Sprint(os.Getpid()))}else if games[j.idx].id=="planet"&&j.mode!="browse"{native:=filepath.Join(x.root,"gamestech-hu-native.exe");if j.mode=="auto"{cmd=exec.CommandContext(ctx,native,"planet-detect")}else if j.mode=="resolve"{cmd=exec.CommandContext(ctx,native,"planet-resolve","--path",path)}else{cmd=exec.CommandContext(ctx,native,"planet",j.mode,"--game",path,"--component",filepath.Join(x.root,"KULON_TELEPITO","PlanetCrafter"))}};cmd.Dir=x.root;cmd.SysProcAttr=&syscall.SysProcAttr{HideWindow:true,CreationFlags:0x08000000};cmd.WaitDelay=2*time.Second;cmd.Stdin=nil;cmd.Stdout=j.out;cmd.Stderr=j.err
  e:=cmd.Run();if e==nil{res.code=0}else if ex,ok:=e.(*exec.ExitError);ok{res.code=ex.ExitCode()}else{_,_=j.err.Write([]byte(e.Error()+"\n"))}
  if j.out.file!=nil{j.out.file.Close()};if j.err.file!=nil{j.err.file.Close()}
  res.out=j.out.text();res.err=j.err.text();res.timedOut=ctx.Err()==context.DeadlineExceeded;res.cancelled=ctx.Err()==context.Canceled
@@ -432,10 +432,11 @@ func wndProc(h uintptr,m uint32,w,l uintptr)uintptr{
 }
 
 func main(){
+ if len(os.Args)>=2&&os.Args[1]=="--planet"{games=[]game{{"planet","The Planet Crafter","Steam v2.210 • V1.2"}};title="GamesTech – The Planet Crafter R16.10.3 INTERNAL"}
  runtime.LockOSThread()
  defer runtime.UnlockOSThread()
  exe,e:=os.Executable();if e!=nil{return}
- root:=filepath.Dir(exe);base:=os.Getenv("LOCALAPPDATA");if base==""{base=os.TempDir()}
+ root:=filepath.Dir(exe);base:=os.Getenv("LOCALAPPDATA");if base==""{base=os.TempDir()};if games[0].id=="planet"{base=filepath.Join(base,"GamesTechPlanet")}
  systemRoot:=os.Getenv("SystemRoot");if systemRoot==""{systemRoot="C:\\Windows"}
  thread,_,_:=pThread.Call()
  pDPI.Call()

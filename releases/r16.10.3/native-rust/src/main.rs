@@ -41,6 +41,14 @@ fn run() -> Result<i32> {
             match id {"dune"=>dune::run(action,game,component)?,"honeycomb"=>honeycomb::run(action,game,component)?,"subnautica2"=>sub2::run(action,game,component)?,"7dtd"=>seven_days::run(action,game,component)?,"peripeteia"=>peripeteia::run(action,game,component)?,"mainseq"=>main_sequence::run(action,game,component)?,"nomad"=>nomad::run(action,game,component)?,"myst4"=>myst4::run(action,game,component)?,"myst5"=>myst5::run(action,game,component)?,"tlc"=>tlc::run(action,game,component)?,"scrap"=>scrap::run(action,game,component)?,"planet"=>planet::run(action,game,component)?,_=>unreachable!()};
             Ok(0)
         },
+        Some("planet-detect") => {
+            if args.len()!=1{bail!("Használat: planet-detect")};
+            println!("{}",fs_tx::path_string(&planet::detect()?)?);Ok(0)
+        },
+        Some("planet-resolve") => {
+            if args.len()!=3{bail!("Használat: planet-resolve --path PATH")};
+            println!("{}",fs_tx::path_string(&planet::locate(PathBuf::from(arg_value(&args,"--path")?))?)?);Ok(0)
+        },
         Some("build-guard") => {
             let action=args.get(1).context("Hiányzó build guard művelet")?;
             if args.len()!=8 { bail!("Használat: build-guard ACTION --id ID --game PATH --mode MODE"); }

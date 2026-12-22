@@ -80,6 +80,15 @@ def prepare(source,dest,code):
                             write(dest/name,b);retained_outer.append({"name":name,"sha256":digest(b)})
         for n in ["gamestech_detect_linux.sh","gamestech_detect_windows.ps1","gamestech_browse_windows.ps1"]:
             b=z.read(OLDROOT+"/"+n);write(dest/n,b,0o755 if n.endswith(".sh") else 0o644)
+    original_art={"visual_beamng.png":"f49b18b0884d54f1d38425a09e4029e5187c085c92094d7b53a93218466d9a88","visual_elite.png":"d953b7b3e00b638a08fcbf93dc142f2318e47dfc7123aa48fedb6ba1b6402ed5","visual_nomad.png":"efde371bcbabd3d7d94f88ea649ba357adc7f47216f8e1b7f08c78828e64823c","thumb_beamng.png":"e5580be14517f9d861c7c8190e10286d9416784f75aa7756d3e84df93c025ed5","thumb_elite.png":"9c041cb58c08e1794d5618e5c7896b609869b53fc3f7fdc6b4c899bb4e36ddc2","thumb_nomad.png":"2e156cb6524fb6b924a268b2041b44fb2453f0a92f68558a3e415b3a009f2298"}
+    for name,expected in original_art.items():
+        data=(code.parent/"visual"/"original-art"/name).read_bytes()
+        if digest(data)!=expected:raise ValueError("Original illustration SHA mismatch: "+name)
+        for directory in ["assets","assetl"]:
+            path=dest/directory/name
+            if path.exists():path.unlink()
+            retained_outer=[entry for entry in retained_outer if entry['name']!=directory+'/'+name]
+            write(path,data)
     for n in ["dispatch_linux.sh","gamestech_worker_windows.ps1"]:
         b=(code/n).read_bytes()
         if n.endswith(".ps1") and not b.startswith(b"\xef\xbb\xbf"):b=b"\xef\xbb\xbf"+b
@@ -88,14 +97,17 @@ def prepare(source,dest,code):
     write(dest/"GamesTech_HU_FRISSITES_WINDOWS.cmd",b'@echo off\r\ncd /d "%~dp0"\r\nstart "" "%~dp0GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe" --open-update\r\n')
     for n,title,arg in [("GamesTech_HU_INDITAS_LINUX.desktop","GamesTech HU Professional R16.10.3 INTERNAL",""),("GamesTech_HU_FRISSITES_LINUX.desktop","GamesTech HU – Frissítés (INTERNAL)"," --open-update")]:
         write(dest/n,(f"[Desktop Entry]\nType=Application\nName={title}\nExec=bash -c 'exec \"$(dirname \"$1\")/{PLATFORMS[0]}\"{arg}' -- %k\nIcon=applications-games\nTerminal=false\nCategories=Game;Utility;\n").encode())
+    planet_root=dest/"KULON_TELEPITO"/"PlanetCrafter"
+    write(planet_root/"START_WINDOWS.cmd",b'@echo off\r\nstart "" "%~dp0..\\..\\GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe" --planet\r\n')
+    write(planet_root/"START_LINUX.sh",b'#!/bin/sh\nset -eu\ncd -- "$(dirname -- "$0")"\nexec ../../GamesTech_HU_Professional_Hub_V2.0.34_Linux --planet\n',0o755)
     readme=("R16.10.3 INTERNAL – NOT FOR DISTRIBUTION\n"
       "This is a test-only package, not the current public version. R16.10.2 remains stable.\n"
       "Elite Dangerous third-party binary embeds Python 3.11 and is not included in this internal package; its data is preserved, game profile is explicitly blocked.\n"
-      "AION 2 remains intentionally locked. Planet Crafter separate payload preserved; native GUI wrapper still pending.\n"
+      "AION 2 remains intentionally locked. Planet Crafter separate payload preserved; native GUI wrapper available; actual game-resource fixture pending.\n"
       "Production update signing key and registered device-auth service not provisioned. Native updater fails closed.\n"
       "Game-runtime and legacy migration parity is not fully proven. No release/public upload jobs.\n")
     write(dest/"README_INTERNAL.txt",readme.encode())
-    write(dest/"MIGRATION_DATA_QA.json",json.dumps({"baseline_sha256":SHA,"retained_bundle":ret,"removed_runtime":omit,"retained_outer":retained_outer,"elite_blocked":True,"publish_allowed":False},ensure_ascii=False,indent=2).encode())
+    write(dest/"MIGRATION_DATA_QA.json",json.dumps({"baseline_sha256":SHA,"retained_bundle":ret,"removed_runtime":omit,"retained_outer":retained_outer,"original_art_replacements":original_art,"elite_blocked":True,"publish_allowed":False},ensure_ascii=False,indent=2).encode())
     bundle_sha=filehash(dest/"bundle.zip")
     metadata={"schema":1,"version":"2.0.34-r16.10-3-native-rust-internal","name":"GamesTech HU Professional HUB R16.10.3 INTERNAL","game_profiles":15,"active_native_migration_test_profiles":13,"python_required":False,"all_profiles_supported":False,"release_blocked":True,"production_update_ready":False,"bundle_sha256":bundle_sha,"linux_launcher":PLATFORMS[0],"windows_launcher":PLATFORMS[1]}
     write(dest/"release_manifest.json",json.dumps(metadata,ensure_ascii=False,indent=2).encode())
