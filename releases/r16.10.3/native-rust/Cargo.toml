@@ -30,6 +30,8 @@ repak = { git = "https://github.com/trumank/repak.git", rev = "e215472c51db69328
 lz4_flex = "0.12"
 crc32fast = "1.4"
 
+encoding_rs = "0.8"
+
 [profile.release]
 opt-level = 3
 lto = true

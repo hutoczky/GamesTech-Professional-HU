@@ -25,6 +25,9 @@ The exact current released ZIP is 202742573 bytes, SHA-256 `4e36dcfd1c28a3c14cc3
 
 - Starfield: exact 32-file payload manifest, UTF-16 UI token/font verification, Proton/Wine user folder discovery, dual Interface data and INI flags, original backup schema and journaled rollback. V8.5 same-path migration and broader legacy recovery fixtures remain release-blocking. Streaming journal library for large archive transactions also added.
  
+- Myst IV: stream original M4B archive, preserve raw filename bytes and non-language payload, native locale UTF-16 subtitle/UI merge and nested archive rebuild; exact 864+1118 map and checksum, 1982/1982 readback required before promotion, legacy .hu_backup_v10 path and deterministic legacy output ownership, recoverable multi-file streaming transaction. Actual original game archives not included in public bundle; native synthetic archive roundtrip and exact maps only until real game archive fixtures available.
+- Myst V: exact original 21 SHA256 manifest and preserved baseline folder, verify known installed bytes and transaction. TLC: exact 3-file triplet checksums, legacy original backup schema, preserve verified rollback, tested Steam build required. Current game version/game runtime compatibility requires separate evidence.
+ 
 ## Signed updater (internal safety fixtures only)
 Pinned Ed25519 verification, bounded HTTPS redirects/download, replay and downgrade protection, exact signed size/digest, safe ZIP extraction and complete manifest hashes, journaled side-by-side swap/rollback; includes real signed ZIP + tamper fixtures. Internal update command fails closed before production promotion: actual GUI handoff, health token, authenticated route and secure production signing key still required. No private signing keys are stored in the repository.
 
