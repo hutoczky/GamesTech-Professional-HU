@@ -3,7 +3,7 @@
 use anyhow::{bail,Context,Result};
 use serde::Deserialize;
 use std::io::Read;
-use std::process::Command;
+use std::process::{Command,Stdio};
 use std::sync::atomic::Ordering;
 use std::time::{Duration,Instant};
 use url::Url;
@@ -22,7 +22,7 @@ pub(crate) fn base(raw:&str)->Result<Url>{let u=Url::parse(raw)?;if u.scheme()!=
 fn device_valid(d:&Device,origin:&Url)->Result<Url>{
     if !token(&d.device_code)||d.user_code.len()<4||d.user_code.len()>20||!d.user_code.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'-')||!(30..=600).contains(&d.expires_in)||!(2..=30).contains(&d.interval){bail!("Érvénytelen HUB hitelesítési kihívás")}
     let uri=Url::parse(&d.verification_uri)?;
-    if uri.scheme()!="https"||uri.origin()!=origin.origin()||uri.path()!="/device"||!uri.username().is_empty()||uri.password().is_some()||uri.fragment().is_some(){bail!("Nem ellenőrzött hitelesítési oldal")}
+    if uri.scheme()!="https"||uri.origin()!=origin.origin()||uri.path()!="/device"||uri.query().is_some()||!uri.username().is_empty()||uri.password().is_some()||uri.fragment().is_some(){bail!("Nem ellenőrzött hitelesítési oldal")}
     Ok(uri)
 }
 fn grant_valid(g:&Grant,v:&Verified,now:i64)->Result<()>{
@@ -41,8 +41,8 @@ fn post(origin:&Url,path:&str,payload:serde_json::Value,bearer:Option<&str>)->Re
     let mut b=vec![];response.into_reader().take(64*1024+1).read_to_end(&mut b)?;if b.len()>64*1024{bail!("Túl nagy HUB hitelesítési válasz")};Ok(serde_json::from_slice(&b)?)
 }
 fn launch_browser(uri:&Url)->Result<()>{
-    #[cfg(windows)] {Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler",uri.as_str()]).spawn()?;}
-    #[cfg(unix)] {Command::new("xdg-open").arg(uri.as_str()).spawn()?;}
+    #[cfg(windows)] {Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler",uri.as_str()]).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;}
+    #[cfg(unix)] {Command::new("xdg-open").arg(uri.as_str()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;}
     Ok(())
 }
 pub struct Authorized{url:String,sha:String,sequence:u64,expires_at:i64}
@@ -57,8 +57,11 @@ pub fn authorize(v:&Verified)->Result<Authorized>{
 fn authorize_with<F,L,W>(v:&Verified,origin:&Url,mut send:F,mut launch:L,mut wait:W)->Result<Authorized>
 where F:FnMut(&str,serde_json::Value,Option<&str>)->Result<serde_json::Value>,L:FnMut(&Url)->Result<()>,W:FnMut(Duration){
     let d:Device=serde_json::from_value(send("/v1/device/code",serde_json::json!({"client_id":"gamestech-hu-native","scope":"hub:update:download","sequence":v.manifest.sequence}),None)?)?;
-    let uri=device_valid(&d,origin)?;
-    println!("[FRISSÍTÉS] Jelentkezz be a GamesTech oldalon; ellenőrző kód: {}",d.user_code);
+    let mut uri=device_valid(&d,origin)?;
+    // The short-lived human code is only delivered in the verified browser page fragment.
+    // It is never printed to the UI worker log, HTTP query or diagnostics.
+    uri.set_fragment(Some(&format!("code={}",d.user_code)));
+    println!("[FRISSÍTÉS] Jelentkezz be a megnyitott GamesTech oldalon, és hagyd jóvá a frissítést.");
     launch(&uri)?;
     let start=Instant::now();
     loop{
@@ -100,7 +103,7 @@ pub(crate) fn fixture_grant(v:&Verified)->Result<()> {
                     "/v1/hub/update/grant"=>{assert!(!denied);assert_eq!(bearer,Some(access.as_str()));assert_eq!(payload["sequence"],4);assert_eq!(payload["sha256"],v.manifest.asset.sha256);Ok(serde_json::json!({"url":v.manifest.asset.url,"sha256":v.manifest.asset.sha256,"sequence":4,"expires_at":chrono::Utc::now().timestamp()+120}))}
                     _=>bail!("Unexpected fixture endpoint")
                 }
-            },|uri|{assert_eq!(uri.origin(),origin.origin());launch_count+=1;Ok(())},|d|assert_eq!(d,Duration::from_secs(2)));
+            },|uri|{assert_eq!(uri.origin(),origin.origin());assert_eq!(uri.path(),"/device");assert_eq!(uri.fragment(),Some("code=ABC-123"));assert!(uri.query().is_none());launch_count+=1;Ok(())},|d|assert_eq!(d,Duration::from_secs(2)));
             assert_eq!(polls,2);assert_eq!(launch_count,1);
             if denied{assert!(result.is_err());assert_eq!(calls.len(),3)}else{result.unwrap().check(&v).unwrap();assert_eq!(calls.len(),4)}
         }
@@ -109,6 +112,7 @@ pub(crate) fn fixture_grant(v:&Verified)->Result<()> {
     #[test]fn device_origin_and_grant_binding(){
         let origin=base("https://example.test/").unwrap();
         let d=Device{device_code:"a".repeat(32),user_code:"ABC-123".into(),verification_uri:"https://example.test/device".into(),expires_in:120,interval:3};assert!(device_valid(&d,&origin).is_ok());
+        assert!(device_valid(&Device{verification_uri:"https://example.test/device?code=bad".into(),device_code:"a".repeat(32),user_code:"ABC-123".into(),expires_in:120,interval:3},&origin).is_err());
         let malicious=Device{verification_uri:"https://evil.test/device".into(),..d};assert!(device_valid(&malicious,&origin).is_err());assert!(base("http://example.test/").is_err());
         let v=Verified{manifest:crate::updater::Manifest{schema:1,channel:"stable".into(),sequence:4,version:"2.0.34-r16.10-3".into(),issued_at:100,expires_at:200,published:true,auth_required:true,asset:crate::updater::Asset{url:"https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/tag/file.zip".into(),sha256:"a".repeat(64),tree_sha256:"c".repeat(64),size:1,unpacked_size:1,archive_root:"HUB".into(),launcher_linux:"hub-linux".into(),launcher_windows:"hub.exe".into()}},digest:"b".repeat(64)};
         let mut grant=Grant{url:v.manifest.asset.url.clone(),sha256:v.manifest.asset.sha256.clone(),sequence:4,expires_at:160};assert!(grant_valid(&grant,&v,150).is_ok());grant.sequence=3;assert!(grant_valid(&grant,&v,150).is_err());grant.sequence=4;grant.expires_at=149;assert!(grant_valid(&grant,&v,150).is_err());
