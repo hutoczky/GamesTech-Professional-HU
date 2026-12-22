@@ -79,6 +79,11 @@ try{
    $bmp.Dispose();$sig=($samples -join ',');Assert ($colors.Count -ge 10) ('Nonuniform real hero '+$ids[$i]);Assert (-not $signatures.ContainsKey($sig)) ('Distinct game-specific hero '+$ids[$i]);$signatures[$sig]=1
   }
  }
+ Assert ([NativeHub]::SelectList($list,0)) "Select before missing artwork fallback";Await {[NativeHub]::GetProp($h,'GamesTechImageReady').ToInt64() -eq 1}
+ $missing=Join-Path $Hub "assets\visual_beamng.png"; Move-Item $missing "$missing.saved"
+ Assert ([NativeHub]::SelectList($list,14)) "Select with missing optional artwork";Await {[NativeHub]::GetProp($h,'GamesTechImageReady').ToInt64() -eq 15}
+ Assert ([NativeHub]::GetProp($h,'GamesTechHeroReady').ToInt64() -eq 0) "Missing optional artwork preserves original image"
+ Move-Item "$missing.saved" $missing
  # Fixture only, no game executable or translated game files present.
  Assert ([NativeHub]::SetText([NativeHub]::GetDlgItem($h,101),$fixture)) 'Set synthetic game path'
  $install=([NativeHub]::Children($h)|Where-Object{[NativeHub]::Text($_) -eq 'TELEPÍTÉS'}|Select-Object -First 1)

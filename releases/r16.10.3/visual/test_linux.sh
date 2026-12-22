@@ -37,27 +37,31 @@ export HOME="$work/home"
 pid=''
 stop(){ if [[ -n "$pid" ]];then kill "$pid" 2>/dev/null||true;wait "$pid" 2>/dev/null||true;pid='';fi; }
 trap stop EXIT
+trap 'echo "LINUX TEST FAILED at line $LINENO: $BASH_COMMAND"; xprop -id "${wid:-0}" GAMESTECH_HERO_KIND GAMESTECH_SELECTED_PROFILE GAMESTECH_UI_STATUS || true; cat "$work/launch.log" || true' ERR
 launch(){
  local id=$1; "$hub/visual-hub" --select "$id" >"$work/launch.log" 2>&1 & pid=$!
- for i in {1..80};do wid=$(xdotool search --name 'GamesTech HU Professional' 2>/dev/null|head -1||true);if [[ -n "$wid" ]]&&xprop -id "$wid" GAMESTECH_SELECTED_PROFILE 2>/dev/null|grep -Fq "\"$id\"";then return;fi;sleep .1;done
+ for i in {1..80};do wid=$(xdotool search --name 'GamesTech HU Professional' 2>/dev/null|head -1||true);if [[ -n "$wid" ]]&&xprop -id "$wid" GAMESTECH_SELECTED_PROFILE 2>/dev/null|grep -Fq "\"$id\"";then sleep .4;return;fi;sleep .1;done
  cat "$work/launch.log";exit 1
 }
 capture(){ import -window "$wid" "$work/current.png"; }
 declare -A signatures=()
 for id in dune honeycomb starfield subnautica2 tlc scrap myst4 myst5 7dtd peripeteia elite aion2 nomad mainseq beamng; do
- launch "$id"; capture; test "$(identify -format '%wx%h' "$work/current.png")" = 1536x1024
+ launch "$id"; capture; echo "Inspect $id $(identify -format '%wx%h' "$work/current.png")"; xprop -id "$wid" GAMESTECH_HERO_KIND; test "$(identify -format '%wx%h' "$work/current.png")" = 1536x1024
  case "$id" in beamng|elite|nomad)
   xprop -id "$wid" GAMESTECH_HERO_KIND|grep -Fq '"game-specific"'
   signature=$(convert "$work/current.png" -crop 650x350+825+150 +repage rgb:-|sha256sum|cut -d' ' -f1)
-  [[ ! "${signatures[$signature]+x}" ]];signatures[$signature]=1
+  echo "hero signature $signature"; [[ ! "${signatures[$signature]+x}" ]];signatures[$signature]=1
   dev=$(convert "$work/current.png" -crop 650x350+825+150 +repage -format '%[fx:standard_deviation]' info:)
-  awk -v x="$dev" 'BEGIN{exit !(x>0.02)}'
+  echo "hero deviation $dev"; awk -v x="$dev" 'BEGIN{exit !(x>0.02)}'
   echo "PASS Linux real game-specific native frame: $id; nonuniform hero; distinct hash"
   ;;
  *) xprop -id "$wid" GAMESTECH_HERO_KIND|grep -Fq '"baseline"';echo "PASS Linux baseline native profile: $id";;
  esac
  stop
 done
+mv "$hub/assets/visual_beamng.png" "$work/beamng-fallback.png"
+launch beamng;capture;xprop -id "$wid" GAMESTECH_HERO_KIND|grep -Fq '"baseline"';echo "PASS Linux missing optional artwork preserves baseline";stop
+mv "$work/beamng-fallback.png" "$hub/assets/visual_beamng.png"
 # Real native resize/click and synthetic install success/error: no actual game data touched.
 launch beamng
 xdotool windowsize "$wid" 1320 720; sleep .4;capture

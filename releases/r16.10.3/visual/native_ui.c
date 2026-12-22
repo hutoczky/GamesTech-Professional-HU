@@ -307,7 +307,7 @@ static void render(){
  Atom utf8=XInternAtom(d,"UTF8_STRING",False);
  XChangeProperty(d,win,XInternAtom(d,"GAMESTECH_UI_STATUS",False),utf8,8,PropModeReplace,(const unsigned char*)status_line,(int)strlen(status_line));
  XChangeProperty(d,win,XInternAtom(d,"GAMESTECH_SELECTED_PROFILE",False),utf8,8,PropModeReplace,(const unsigned char*)games[selected].id,(int)strlen(games[selected].id));
- const char *art=hero.pixels?"game-specific":(visual_card(selected)?"missing":"baseline");
+ const char *art=hero.pixels?"game-specific":"baseline";
  XChangeProperty(d,win,XInternAtom(d,"GAMESTECH_HERO_KIND",False),utf8,8,PropModeReplace,(const unsigned char*)art,(int)strlen(art));box(0,0,winw,winh,0x020a12);
  if(preview_open){
   rectscale(45,28,1446,966,0x061726,0x328db5);
@@ -315,11 +315,11 @@ static void render(){
   rectscale(1231,42,235,49,0x173b53,0x50c5ec);
   textfit(1255,75,"BEZÁRÁS (ESC)",190,0xffffff,f_small);
   box(Px(68),Py(105),Sx(1400),Sy(840),0x020a12);
-  if(visual_card(selected)){fit_image(&hero,68,105,1400,840);if(!hero.pixels)textfit(520,510,"Játékkép nem érhető el",520,0xffffff,f_title);}else fit_image(&bg,68,105,1400,840);
+  if(visual_card(selected)&&hero.pixels)fit_image(&hero,68,105,1400,840);else fit_image(&bg,68,105,1400,840);
   XFlush(d);return;
  }
  blit(&bg,0,0,W,H);
- const VisualCard *v=visual_card(selected);if(v)render_visual_card(v);
+ const VisualCard *v=visual_card(selected);if(v&&hero.pixels)render_visual_card(v);
  if(selected==3)frameaccent(325,110,1197,469,0x37b9e8);
  // High-contrast, legible title/version layer; keep original artwork unmodified.
  const int top=112,step=68,visible=10;

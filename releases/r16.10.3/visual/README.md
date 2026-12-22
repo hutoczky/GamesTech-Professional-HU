@@ -8,3 +8,4 @@ The three publisher-supplied official Steam screenshots below are downloaded in 
 - beamng: https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/284160/ss_e55bbb37fa7208d720d15e69c23c8d932283b4fe.1920x1080.jpg?t=1797333371 SHA256 8aa9c890f1d7a13cb475271bb0003efcbab61c6027d70f5b0bb330ee3d729034
 
 Linux native Xvfb and Windows native HWND tests validate all profiles, geometry, targeted image distinctness, and synthetic success/error without touching actual game installations. No release workflow is enabled here.
+Without authorized optional visual_<id>.png assets, the application deliberately falls back to original artwork (never blank). Replace thumbnails only as part of an authorized matching image set. Public release remains blocked on media rights and full native runtime integration.

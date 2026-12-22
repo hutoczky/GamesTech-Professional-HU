@@ -186,7 +186,7 @@ func (x *app) layout(){
  move:=func(id int,l,t,w,h int32){pMove.Call(x.controls[id],uintptr(x.offsetX)+sx(l),uintptr(x.offsetY)+sy(t),sx(w),sy(h),1)}
  move(idList,14,112,310,680);send(x.controls[idList],lbSetItemHeight,0,sy(62))
  move(idPreview,14,802,310,48)
- move(idName,421,102,1000,42);if visualFor(x.selected)!=nil{pShow.Call(x.controls[idName],0)}else if !x.preview{pShow.Call(x.controls[idName],5)}
+ move(idName,421,102,1000,42);if visualFor(x.selected)!=nil&&x.hero!=nil{pShow.Call(x.controls[idName],0)}else if !x.preview{pShow.Call(x.controls[idName],5)}
  move(idPath,341,622,766,42)
  move(idDetect,1117,623,219,42);move(idBrowse,1345,623,163,42)
  move(idInstall,340,680,271,68);move(idDiagnostics,623,680,243,68);move(idRestore,875,680,355,68);move(idExit,1242,680,265,68)
@@ -284,8 +284,8 @@ func (x *app) renderVisual(dc uintptr,v *visualCard){
 }
 func (x *app) render(dc uintptr){
  rc:=rect{0,0,x.w,x.h};fill(dc,rc,0x020A13);x.updateCanvas()
- if x.preview{r:=x.rr(45,105,1446,840);if visualFor(x.selected)!=nil{blit(dc,r,x.hero,true);if x.hero==nil{x.labelAt(dc,520,480,520,60,"Játékkép nem érhető el",x.font,0xFFFFFF)}}else{blit(dc,r,x.bg,true)}}else{
-  blit(dc,x.rr(0,0,1536,1024),x.bg,true);if v:=visualFor(x.selected);v!=nil{x.renderVisual(dc,v)};if x.selected==3{x.accent(dc,325,110,1197,469,0x37B9E8)}
+ if x.preview{r:=x.rr(45,105,1446,840);if visualFor(x.selected)!=nil&&x.hero!=nil{blit(dc,r,x.hero,true)}else{blit(dc,r,x.bg,true)}}else{
+  blit(dc,x.rr(0,0,1536,1024),x.bg,true);if v:=visualFor(x.selected);v!=nil&&x.hero!=nil{x.renderVisual(dc,v)};if x.selected==3{x.accent(dc,325,110,1197,469,0x37B9E8)}
  }
 }
 func (x *app) paint(){
@@ -377,7 +377,7 @@ func (x *app) finishJob(r jobResult){
 }
 func (x *app) pump(){
  for {select{case im:=<-x.images:
-  if im.thumbnail{x.thumbs[im.idx]=im.img;pInvalidate.Call(x.controls[idList],0,0)}else if im.idx==x.selected{x.bg=im.img;x.hero=im.hero;x.bgIndex=im.idx;if im.img!=nil{pSetProp.Call(x.hwnd,ptr(utf("GamesTechImageReady")),uintptr(im.idx+1))};if im.hero!=nil{pSetProp.Call(x.hwnd,ptr(utf("GamesTechHeroReady")),uintptr(im.idx+1))};pInvalidate.Call(x.hwnd,0,0)}
+  if im.thumbnail{x.thumbs[im.idx]=im.img;pInvalidate.Call(x.controls[idList],0,0)}else if im.idx==x.selected{x.bg=im.img;x.hero=im.hero;x.bgIndex=im.idx;if im.img!=nil{pSetProp.Call(x.hwnd,ptr(utf("GamesTechImageReady")),uintptr(im.idx+1))};if im.hero!=nil{pSetProp.Call(x.hwnd,ptr(utf("GamesTechHeroReady")),uintptr(im.idx+1))};x.layout();pInvalidate.Call(x.hwnd,0,0)}
  case result:=<-x.results:x.finishJob(result)
  default:return}}
 }
