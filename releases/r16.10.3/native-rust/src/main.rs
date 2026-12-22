@@ -18,6 +18,9 @@ mod scrap;
 mod scrap_text;
 mod scrap_watch;
 mod planet;
+mod dispatch;
+mod update_auth;
+mod update_handoff;
 use anyhow::{bail, Context, Result};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -51,9 +54,17 @@ fn run() -> Result<i32> {
             Ok(0)
         },
         Some("update") => {
-            if args.len()!=5 {bail!("Használat: update --root PATH --platform linux|windows");}
-            updater::prepare(PathBuf::from(arg_value(&args,"--root")?),&arg_value(&args,"--platform")?)?;
+            if args.len()!=7 {bail!("Használat: update --root PATH --platform linux|windows --parent-pid PID");}
+            updater::prepare(PathBuf::from(arg_value(&args,"--root")?),&arg_value(&args,"--platform")?,arg_value(&args,"--parent-pid")?.parse()?)?;
             Ok(0)
+        },
+        Some("update-helper") => {
+            if args.len()!=3{bail!("Hiányzó frissítő átadási terv")}
+            update_handoff::helper(PathBuf::from(arg_value(&args,"--plan")?))?;Ok(0)
+        },
+        Some("hub-action") => {
+            if args.len()!=9{bail!("Használat: hub-action --root PATH --id ID --game PATH --action ACTION")}
+            dispatch::run(PathBuf::from(arg_value(&args,"--root")?),&arg_value(&args,"--id")?,&arg_value(&args,"--action")?,PathBuf::from(arg_value(&args,"--game")?))
         },
         Some(other) => bail!("A(z) {other} modul még nincs natívra átültetve; belső jelölt, nem telepítési kiadás."),
         None => bail!("Belső jelölt: dune / honeycomb / subnautica2 / build-guard / --version"),

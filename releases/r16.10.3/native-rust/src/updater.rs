@@ -51,7 +51,7 @@ fn asset_url(s:&str)->Result<Url>{
     if u.host_str()!=Some("github.com")||!u.path().starts_with("/hutoczky/GamesTech-Professional-HU/releases/download/")||u.query().is_some(){bail!("Nem engedélyezett kiadási hely")}
     Ok(u)
 }
-fn verify_envelope(bytes:&[u8],key:&[u8;32],now:i64)->Result<Verified>{
+pub fn verify_envelope(bytes:&[u8],key:&[u8;32],now:i64)->Result<Verified>{
     if bytes.len()>MAX_MANIFEST{bail!("Túl nagy aláírt frissítési leíró")}
     let e:Envelope=serde_json::from_slice(bytes)?;
     let signed=STANDARD.decode(e.signed)?;
@@ -69,8 +69,8 @@ fn verify_envelope(bytes:&[u8],key:&[u8;32],now:i64)->Result<Verified>{
     Ok(Verified{manifest:m,digest:f::sha_bytes(&signed)})
 }
 #[derive(Default,Serialize,Deserialize)]
-struct ReplayState{highest_seen:u64,seen_digest:String,highest_committed:u64}
-fn check_replay(v:&Verified,current_version:&str,current_sequence:u64,state:&ReplayState)->Result<bool>{
+pub struct ReplayState{pub highest_seen:u64,pub seen_digest:String,pub highest_committed:u64}
+pub fn check_replay(v:&Verified,current_version:&str,current_sequence:u64,state:&ReplayState)->Result<bool>{
     let m=&v.manifest;
     if m.sequence<current_sequence||m.sequence<state.highest_seen||m.sequence<state.highest_committed||semver(&m.version)?<semver(current_version)?{bail!("Régi vagy visszajátszott kiadás; nincs visszaváltás.")}
     if m.sequence==state.highest_seen&&state.seen_digest!=v.digest{bail!("Azonos sorszámú, eltérő aláírt csomag; biztonsági leállás.")}
@@ -80,11 +80,11 @@ fn check_replay(v:&Verified,current_version:&str,current_sequence:u64,state:&Rep
     }
     Ok(true)
 }
-fn read_state(path:&Path)->Result<ReplayState>{
+pub fn read_state(path:&Path)->Result<ReplayState>{
     f::reject_links(path)?;
     if path.exists(){Ok(serde_json::from_slice(&fs::read(path)?)?)}else{Ok(ReplayState::default())}
 }
-fn save_state(path:&Path,state:&ReplayState)->Result<()>{f::atomic_write(path,&serde_json::to_vec_pretty(state)?)}
+pub fn save_state(path:&Path,state:&ReplayState)->Result<()>{f::atomic_write(path,&serde_json::to_vec_pretty(state)?)}
 fn request(mut url:Url,asset:bool,timeout:std::time::Duration)->Result<ureq::Response>{
     let agent=ureq::AgentBuilder::new().redirects(0).timeout_connect(std::time::Duration::from_secs(12)).timeout_read(timeout).build();
     for _ in 0..5{
@@ -102,8 +102,8 @@ fn request(mut url:Url,asset:bool,timeout:std::time::Duration)->Result<ureq::Res
     }
     bail!("Túl sok frissítési átirányítás")
 }
-fn download(v:&Verified,dest:&Path)->Result<()> {
-    if v.manifest.auth_required{bail!("A kiadás hitelesített hozzáférést igényel. A HUB bejelentkezési frissítési útja még nem aktív; nem kerüljük meg a védelmet.")}
+fn download(v:&Verified,dest:&Path,grant:&crate::update_auth::Authorized)->Result<()> {
+    if !v.manifest.auth_required{bail!("A HUB kiadás regisztrált hozzáférést igényel.")};grant.check(v)?;
     let a=&v.manifest.asset;
     let r=request(asset_url(&a.url)?,true,std::time::Duration::from_secs(60))?;
     if let Some(size)=r.header("Content-Length").and_then(|s|s.parse::<u64>().ok()){if size!=a.size{bail!("A csomag mérete eltér az aláírt adattól")}}
@@ -127,7 +127,7 @@ fn zip_rel(name:&str,root:&str)->Result<PathBuf>{
     for c in components{if !safe_component(c){bail!("Nem biztonságos ZIP útvonal: {name}")}p.push(c);}
     Ok(p)
 }
-fn verify_tree(root:&Path,v:&Verified)->Result<()> {
+pub fn verify_tree(root:&Path,v:&Verified)->Result<()> {
     let identity=f::checked_path(root,Path::new("release_manifest.json"))?;
     let m:serde_json::Value=serde_json::from_slice(&fs::read(identity)?)?;
     if m["version"].as_str()!=Some(v.manifest.version.as_str()){bail!("A kibontott programverzió nem az aláírt kiadás.")}
@@ -201,7 +201,7 @@ fn recover_swap(parent:&Path,journal:&Path)->Result<()> {
     if !active.is_dir(){bail!("Nem található visszaállítható korábbi program.")}
     f::remove_file_safe(journal)?;println!("[FRISSÍTÉS] Korábbi működő verzió visszaállítva.");Ok(())
 }
-fn promote<F>(active:&Path,staged:&Path,backup:&Path,failed:&Path,journal:&Path,health:F)->Result<()>
+pub fn promote<F>(active:&Path,staged:&Path,backup:&Path,failed:&Path,journal:&Path,health:F)->Result<()>
 where F:FnOnce(&Path)->Result<()>{
     let parent=active.parent().context("Hiányzó telepítési könyvtár")?;
     if journal.parent()!=Some(parent)||[active,staged,backup,failed,journal].into_iter().collect::<BTreeSet<_>>().len()!=5{bail!("Ütköző frissítési mappák")}
@@ -220,30 +220,36 @@ where F:FnOnce(&Path)->Result<()>{
     })();
     match result{Ok(())=>{f::remove_file_safe(journal)?;Ok(())},Err(e)=>{recover_swap(parent,journal)?;Err(e)}}
 }
-/// Internal preparation command. Production trust is *not* fabricated: builds lacking
-/// an actual pinned publisher key and compiled sequence stop immediately.
-pub fn prepare(root:PathBuf,platform:&str)->Result<()> {
-    if !["linux","windows"].contains(&platform)||((platform=="windows")!=cfg!(windows)){bail!("Eltérő platform")}
+pub fn trust()->Result<([u8;32],u64,&'static str)>{
     let key=hex32(option_env!("GAMESTECH_UPDATE_PUBLIC_KEY_HEX").context("A kiadás aláírási kulcsa nincs biztonságosan konfigurálva; frissítés tiltva.")?)?;
     let seq:u64=option_env!("GAMESTECH_UPDATE_CURRENT_SEQUENCE").context("Hiányzik az aláírt kiadás sorszáma")?.parse()?;
     let version=option_env!("GAMESTECH_UPDATE_CURRENT_VERSION").context("Hiányzik a kiadásazonosító")?;
+    Ok((key,seq,version))
+}
+pub fn state_root()->Result<PathBuf>{Ok(f::user_state_base()?.join("GamesTech/HUHub/update"))}
+/// Production update requires a real pinned publisher key and an authenticated central
+/// session grant before download. Never install silently or bypass registration.
+pub fn prepare(root:PathBuf,platform:&str,parent_pid:u32)->Result<()> {
+    if !["linux","windows"].contains(&platform)||((platform=="windows")!=cfg!(windows)){bail!("Eltérő platform")}
+    let (key,seq,version)=trust()?;
     let exe=std::env::current_exe()?;let app=fs::canonicalize(root)?;
     if fs::canonicalize(exe.parent().context("Érvénytelen futtatási hely")?)?!=app{bail!("A frissítő csak saját telepítési mappáját módosíthatja.")}
-    let state_root=f::user_state_base()?.join("GamesTech/HUHub/update");let _lock=f::state_lock(&state_root)?;
+    let state_root=state_root()?;let _lock=f::state_lock(&state_root)?;
     let replay=state_root.join("replay.json");let mut state=read_state(&replay)?;
     let response=request(secure_url(MANIFEST_URL)?,false,std::time::Duration::from_secs(15))?;
     let mut bytes=Vec::new();response.into_reader().take(MAX_MANIFEST as u64+1).read_to_end(&mut bytes)?;
     let v=verify_envelope(&bytes,&key,chrono::Utc::now().timestamp())?;
     if !check_replay(&v,version,seq,&state)?{println!("[OK] Már a legfrissebb verzió fut.");return Ok(())}
-    if v.manifest.auth_required{bail!("A kiadás hitelesített hozzáférést igényel. Nincs jogosulatlan frissítés.")}
+    if !v.manifest.auth_required{bail!("A kiadás regisztrált hozzáférése nem ellenőrzött; nincs frissítés.")}
+    let grant=crate::update_auth::authorize(&v)?;
     state.highest_seen=v.manifest.sequence;state.seen_digest=v.digest.clone();save_state(&replay,&state)?;
     let parent=app.parent().context("Hiányzó telepítési könyvtár")?;
-    let stage=tempfile::Builder::new().prefix(".gamestech-update-").tempdir_in(parent)?;
-    let archive=stage.path().join("update.zip");download(&v,&archive)?;
-    let _candidate=extract_verified(&archive,&stage.path().join("unpack"),&v)?;
-    // The following deliberately fails closed until the native frontend helper handoff
-    // and real post-launch health token are integrated and validated. No partial install.
-    bail!("Az aláírt csomag ellenőrizve, de ebben a belső jelöltben a grafikus átadás még nincs engedélyezve.")
+    let work=tempfile::Builder::new().prefix(".gamestech-update-").tempdir_in(parent)?;
+    let archive=work.path().join("update.zip");download(&v,&archive,&grant)?;
+    let candidate=extract_verified(&archive,&work.path().join("unpack"),&v)?;
+    // Archive and complete tree verified; remove downloaded duplicate before handoff.
+    f::remove_file_safe(&archive)?;
+    crate::update_handoff::schedule(&app,platform,parent_pid,&v,&bytes,&candidate,work)
 }
 #[cfg(test)]mod tests{
     use super::*;
