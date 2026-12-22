@@ -1,0 +1,205 @@
+name: R16.10.3 internal native Rust migration
+on:
+  push:
+    branches: ['candidate/r16103-rust-runtime']
+    paths: ['releases/r16.10.3/native-rust/**','.github/workflows/r16103-rust-candidate.yml']
+  pull_request:
+    branches: ['main']
+    paths: ['releases/r16.10.3/native-rust/**','.github/workflows/r16103-rust-candidate.yml']
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: hu-r16103-rust-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  signer-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - run: python3 releases/r16.10.3/native-package/production_release.py fixture-artifact signer-fixture
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r16103-SIGNER-FIXTURE-ONLY-NOT-FOR-RELEASE
+          path: signer-fixture
+          retention-days: 1
+  native-tests:
+    needs: signer-fixture
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: releases/r16.10.3/native-rust
+    steps:
+      - uses: actions/checkout@v6
+      - name: Native Rust toolchain
+        run: |
+          rustc --version
+          cargo --version
+      - name: Download exact stable fixture package (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 4 --connect-timeout 20 --max-time 240 'https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.2-dune-16051/GamesTech_HU_Professional_HUB_R16.10.2_DUNE_1.6.05.1_WINDOWS_LINUX.zip' -o stable-fixture.zip
+          echo '4e36dcfd1c28a3c14cc303171722768bb6e1f05ec40c3a63fb5772e656d21875  stable-fixture.zip' | sha256sum -c
+          unzip -p stable-fixture.zip '*/bundle.zip' > fixture-bundle.zip
+          unzip -q stable-fixture.zip '*/assets/*' '*/assetl/*' -d fixture-ui-outer
+          mv fixture-ui-outer/* fixture-ui
+          rmdir fixture-ui-outer
+          mkdir fixture-components
+          unzip -q fixture-bundle.zip 'nomad/*' 'mainseq/*' '7dtd/*' 'peripeteia/*' 'starfield/*' 'myst4/*' 'myst5/*' 'subtlc/Payload/TheLastCaretaker/*' 'scrap/data/*' 'elite/*' -d fixture-components
+          unzip -p stable-fixture.zip '*/KULON_TELEPITO/*.zip' > fixture-planet.zip
+          mkdir -p fixture-components/planet/data
+          unzip -q -j fixture-planet.zip '*/data/*' -d fixture-components/planet/data
+          rm stable-fixture.zip fixture-bundle.zip fixture-planet.zip
+          for pair in NOMAD:nomad MAINSEQ:mainseq 7DTD:7dtd PERIPETEIA:peripeteia STARFIELD:starfield MYST4:myst4 MYST5:myst5 TLC:subtlc SCRAP:scrap ELITE:elite PLANET:planet; do
+            d="$(pwd)/fixture-components/${pair#*:}"
+            if [ "$RUNNER_OS" = Windows ]; then d="$(cygpath -w "$d")"; fi
+            echo "GT_NATIVE_FIXTURE_${pair%%:*}=$d" >> "$GITHUB_ENV"
+          done
+      - name: Download exact stable fixture package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          curl.exe --fail --location --retry 4 --connect-timeout 20 --max-time 240 'https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.2-dune-16051/GamesTech_HU_Professional_HUB_R16.10.2_DUNE_1.6.05.1_WINDOWS_LINUX.zip' -o stable-fixture.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture download failed' }
+          if ((Get-FileHash stable-fixture.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '4e36dcfd1c28a3c14cc303171722768bb6e1f05ec40c3a63fb5772e656d21875') { throw 'Fixture SHA mismatch' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $outer = [IO.Compression.ZipFile]::OpenRead((Join-Path $PWD 'stable-fixture.zip'))
+          try {
+            $uiRoot = Join-Path $PWD 'fixture-ui'
+            foreach ($e in $outer.Entries) {
+              $parts = $e.FullName.Split('/')
+              if ($parts.Length -lt 3 -or $parts[1] -notin @('assets','assetl') -or !$e.Name) { continue }
+              if ($parts -contains '..' -or $e.FullName.Contains('\') -or $e.FullName.Contains(':')) { throw 'Unsafe UI entry' }
+              $target = Join-Path $uiRoot (($parts[1..($parts.Length-1)]) -join '\')
+              New-Item -ItemType Directory -Force (Split-Path $target -Parent) | Out-Null
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($e,$target,$false)
+            }
+            $entry = @($outer.Entries | Where-Object { $_.FullName.EndsWith('/bundle.zip') })
+            if ($entry.Count -ne 1) { throw 'Fixture nested bundle missing' }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry[0],(Join-Path $PWD 'fixture-bundle.zip'),$false)
+            $planet = @($outer.Entries | Where-Object { $_.FullName -match '/KULON_TELEPITO/[^/]+\.zip$' })
+            if ($planet.Count -ne 1) { throw 'Fixture Planet package missing' }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($planet[0],(Join-Path $PWD 'fixture-planet.zip'),$false)
+          } finally { $outer.Dispose() }
+          $inner = [IO.Compression.ZipFile]::OpenRead((Join-Path $PWD 'fixture-bundle.zip'))
+          $root = Join-Path $PWD 'fixture-components'
+          $groups = @('nomad','mainseq','7dtd','peripeteia','starfield','myst4','myst5','subtlc','scrap','elite')
+          try {
+            foreach ($e in $inner.Entries) {
+              if ($e.Name -eq '' -or $e.FullName.Split('/')[0] -notin $groups) { continue }
+              if ($e.FullName.Split('/') -contains '..' -or $e.FullName.Contains('\') -or $e.FullName.Contains(':')) { throw 'Unsafe fixture entry' }
+              $dest = Join-Path $root ($e.FullName.Replace('/','\'))
+              New-Item -ItemType Directory -Force (Split-Path $dest -Parent) | Out-Null
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($e,$dest,$false)
+            }
+          } finally { $inner.Dispose() }
+          $planet = [IO.Compression.ZipFile]::OpenRead((Join-Path $PWD 'fixture-planet.zip'))
+          try {
+            $destdir = Join-Path $root 'planet/data'
+            New-Item -ItemType Directory -Force $destdir | Out-Null
+            foreach($e in $planet.Entries) { if ($e.Name -and $e.FullName -match '/data/[^/]+$') { [IO.Compression.ZipFileExtensions]::ExtractToFile($e,(Join-Path $destdir $e.Name),$false) } }
+          } finally { $planet.Dispose() }
+          "GT_NATIVE_FIXTURE_PLANET=$(Join-Path $root 'planet')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Remove-Item stable-fixture.zip,fixture-bundle.zip,fixture-planet.zip
+          foreach ($group in $groups) { $variable = if ($group -eq "subtlc") { "TLC" } else { $group.ToUpperInvariant() }; "GT_NATIVE_FIXTURE_$variable=$(Join-Path $root $group)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append }
+      - name: Acquire exact Peripeteia dependency archives (hash and structure only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 2 --connect-timeout 20 --max-time 120 'https://builds.bepinex.dev/projects/bepinex_be/785/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.785%2B6abdba4.zip' -o 'bep.zip'
+          echo '2a7cbf74d26abe4765c3e662db1721b923bac39849ebfef2ca5dc7de7e2d9b7f  bep.zip' | sha256sum -c
+          d="$(pwd)/bep.zip"
+          if [ "$RUNNER_OS" = Windows ]; then d="$(cygpath -w "$d")"; fi
+          echo "GT_BEPINEX_ZIP=$d" >> "$GITHUB_ENV"
+          curl --fail --location --retry 2 --connect-timeout 20 --max-time 120 'https://github.com/bbepis/XUnity.AutoTranslator/releases/download/v5.6.1/XUnity.AutoTranslator-BepInEx-IL2CPP-5.6.1.zip' -o 'xunity.zip'
+          echo '9d6b26e9d4957459bdb64b6d4852edb39cd5e8d31c28e0a157cefd6510ada811  xunity.zip' | sha256sum -c
+          d="$(pwd)/xunity.zip"
+          if [ "$RUNNER_OS" = Windows ]; then d="$(cygpath -w "$d")"; fi
+          echo "GT_XUNITY_ZIP=$d" >> "$GITHUB_ENV"
+          curl --fail --location --retry 2 --connect-timeout 20 --max-time 120 'https://github.com/ManlyMarco/RandomPlugins/releases/download/r1/AutoTranslator.IL2CPP.BruteForceFix_v1.0.zip' -o 'brute.zip'
+          echo '5366c8b8243f5e0a80190b108aec0aa0c9df0c7a5bc52083a3cad05f3a8d0b37  brute.zip' | sha256sum -c
+          d="$(pwd)/brute.zip"
+          if [ "$RUNNER_OS" = Windows ]; then d="$(cygpath -w "$d")"; fi
+          echo "GT_BRUTEFORCE_ZIP=$d" >> "$GITHUB_ENV"
+      - name: Build exact native Linux graphical fixture
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libx11-dev libpng-dev xvfb xauth
+          gcc -O2 -Wall ../native-ui/native_ui.c -o fixture-ui/GamesTech_HU_Professional_Hub_V2.0.34_Linux -lX11 -lpng -lm
+          echo "GT_NATIVE_FIXTURE_GUI=$(pwd)/fixture-ui/GamesTech_HU_Professional_Hub_V2.0.34_Linux" >> "$GITHUB_ENV"
+      - name: Build exact native Windows graphical fixture
+        if: runner.os == 'Windows'
+        run: |
+          go version
+          go build -ldflags "-H windowsgui" -o fixture-ui/GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe ../native-ui/native_windows.go
+          if ($LASTEXITCODE -ne 0) { throw "Go GUI build failed" }
+          "GT_NATIVE_FIXTURE_GUI=$(Join-Path $PWD 'fixture-ui/GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Cross-platform safety and transaction fixtures (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a cargo test --locked --all-targets -- --nocapture --test-threads=1
+      - name: Cross-platform safety and transaction fixtures (Windows)
+        if: runner.os == 'Windows'
+        run: cargo test --locked --all-targets -- --nocapture --test-threads=1
+      - name: Build standalone internal native runtime (not a release)
+        run: cargo build --locked --release
+      - name: Linux executable check
+        if: runner.os == 'Linux'
+        run: |
+          file target/release/gamestech-hu-native
+          ldd target/release/gamestech-hu-native
+          target/release/gamestech-hu-native --version
+      - name: Windows executable check
+        if: runner.os == 'Windows'
+        run: .\target\release\gamestech-hu-native.exe --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r16103-rust-internal-${{ runner.os }}
+          path: |
+            releases/r16.10.3/native-rust/Cargo.lock
+            releases/r16.10.3/native-rust/target/release/gamestech-hu-native
+            releases/r16.10.3/native-rust/target/release/gamestech-hu-native.exe
+          if-no-files-found: error
+      - uses: actions/download-artifact@v4
+        with:
+          name: r16103-SIGNER-FIXTURE-ONLY-NOT-FOR-RELEASE
+          path: releases/r16.10.3/native-rust/signer-fixture
+      - name: Compile production-mode fixture key and verify staged signer output (Linux; never distribute)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GAMESTECH_RELEASE_MODE=production GAMESTECH_UPDATE_CURRENT_SEQUENCE=3 GAMESTECH_UPDATE_CURRENT_VERSION='2.0.34-r16.10-3-native-rust'
+          export GAMESTECH_UPDATE_PUBLIC_KEY_HEX="$(cat signer-fixture/fixture-public-key.txt)" GAMESTECH_UPDATE_AUTH_ORIGIN=https://fixture.invalid
+          cargo build --locked --release
+          target/release/gamestech-hu-native release-verify --zip signer-fixture/fixture.zip --manifest signer-fixture/fixture-signed.json
+          target/release/gamestech-hu-native update-config
+          rm target/release/gamestech-hu-native
+      - name: Compile production-mode fixture key and verify staged signer output (Windows; never distribute)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:GAMESTECH_RELEASE_MODE='production'
+          $env:GAMESTECH_UPDATE_CURRENT_SEQUENCE='3'
+          $env:GAMESTECH_UPDATE_CURRENT_VERSION='2.0.34-r16.10-3-native-rust'
+          $env:GAMESTECH_UPDATE_PUBLIC_KEY_HEX=(Get-Content signer-fixture/fixture-public-key.txt -Raw).Trim()
+          $env:GAMESTECH_UPDATE_AUTH_ORIGIN='https://fixture.invalid'
+          cargo build --locked --release
+          if ($LASTEXITCODE -ne 0) {throw 'Fixture-configured build failed'}
+          & target/release/gamestech-hu-native.exe release-verify --zip signer-fixture/fixture.zip --manifest signer-fixture/fixture-signed.json
+          if ($LASTEXITCODE -ne 0) {throw 'Fixture signer verification failed'}
+          & target/release/gamestech-hu-native.exe update-config
+          if ($LASTEXITCODE -ne 0) {throw 'Fixture trust configuration failed'}
+          Remove-Item -LiteralPath target/release/gamestech-hu-native.exe
