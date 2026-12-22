@@ -15,7 +15,7 @@ with zipfile.ZipFile(src) as old:
  ui=old.read(root+"GamesTech_HU_Windows_UI.ps1")
  assert sha(ui)=="9f4e8810a8a0b6b3623afd99fac2b65f20da7357b63793bb003cf57ffd531418"
  s=ui.decode("utf-8-sig").replace("\r\n","\n")
- s=one(s,"$script:root=Split-Path -Parent $MyInvocation.MyCommand.Path","$script:root=Split-Path -Parent $MyInvocation.MyCommand.Path\nAdd-Type -Path (Join-Path $script:root 'source\\ResponsiveHub.cs') -ReferencedAssemblies 'System.dll','System.Core.dll','System.Drawing.dll'")
+ s=one(s,"$script:root=Split-Path -Parent $MyInvocation.MyCommand.Path","$script:root=Split-Path -Parent $MyInvocation.MyCommand.Path\nAdd-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $script:root 'source\\ResponsiveHub.cs'))) -ReferencedAssemblies 'System.dll','System.Core.dll','System.Drawing.dll'")
  s=one(s,"$script:process=$null\n$script:outputlog=''\n$script:errorlog=''","$script:worker=$null\n$script:mainImageJob=$null\n$script:thumbJobs=@()")
  s=one(s,"$script:detectDeadline=[datetime]::MinValue","$script:detectDeadline=[datetime]::MinValue\nfunction New-ImageJob([string]$path,[string]$fallback=''){return [GamesTech.Hub.ImageJob]::new($path,$fallback)}")
  # Preview runs on its dialog UI thread; image decoding is asynchronous.
@@ -134,7 +134,8 @@ $form.Add_FormClosing({param($sender,$eventArgs)
   for i in old.infolist():
    if i.filename==root+"source/ResponsiveHub.cs":raise RuntimeError("unexpected existing helper")
    rel=i.filename[len(root):];entry=copy.copy(i);entry.filename=newroot+rel;out.writestr(entry,changes.pop(rel) if rel in changes else old.read(i))
-  for rel,data in changes.items():out.writestr(newroot+rel,data)
+  for rel,data in changes.items():
+   entry=zipfile.ZipInfo(newroot+rel,date_time=(2026,12,22,0,0,0));entry.compress_type=zipfile.ZIP_DEFLATED;entry.external_attr=0o100644<<16;out.writestr(entry,data,compresslevel=6)
  with zipfile.ZipFile(dst) as new:
   assert new.testzip() is None
   assert sha(new.read(newroot+"bundle.zip"))=="8eaf740f44964ea425a5f5a28231b91ab7b2e50ada32aef2fd199b6a549c89c6"

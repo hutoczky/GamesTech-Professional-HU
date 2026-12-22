@@ -47,7 +47,9 @@ if($Slow){
  [IO.File]::WriteAllText($det,$txt,[Text.UTF8Encoding]::new($true))
 }
 $launcher=Join-Path $Hub 'GamesTech_HU_DUPLA_KATT_WINDOWS.exe'
-$p=Start-Process -FilePath $launcher -WorkingDirectory $Hub -PassThru
+$psi=New-Object Diagnostics.ProcessStartInfo
+$psi.FileName=$launcher;$psi.WorkingDirectory=$Hub;$psi.UseShellExecute=$false
+$p=[Diagnostics.Process]::Start($psi)
 $script:h=[IntPtr]::Zero
 try{
  Await {$script:h=[NativeHub]::Find('GamesTech Professional HU');$script:h -ne [IntPtr]::Zero} 30
