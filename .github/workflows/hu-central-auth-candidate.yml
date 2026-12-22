@@ -19,3 +19,4 @@ jobs:
       - run: npm install --no-package-lock --no-save miniflare@4 playwright@1.56.1
       - run: npx playwright install --with-deps chromium
       - run: node auth-service/test.mjs
+      - run: node tests/local-password-recovery.cjs

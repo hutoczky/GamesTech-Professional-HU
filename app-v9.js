@@ -86,6 +86,8 @@
   const toast = document.querySelector('.toast');
   let toastTimer;
   let pendingProtectedUrl = '';
+  const centralEndpoint = (() => { try { const u=new URL(window.GT_HU_CENTRAL_AUTH_ENDPOINT); return u.protocol==='https:' && u.pathname==='/' && !u.username && !u.password && !u.search && !u.hash ? u.origin : null; } catch { return null; } })();
+  let centralToken=null, centralMember=null, centralEpoch=0;
   let pendingRecoveryKey = null; // Only a digest and account snapshot; never a plaintext key.
   const recoveryFailure = 'A jelszó nem állítható vissza a megadott adatokkal. Kizárólag az ebben a böngészőben korábban mentett és aktivált, még fel nem használt kulcs érvényes. Kulcs nélkül a jelszó nem állítható vissza.';
 
@@ -117,6 +119,8 @@
     return sessionEmail === expected ? account : null;
   };
 
+  const accessMember = () => centralMember || getMember();
+  const centralEntry = () => centralEndpoint ? '<button type="button" class="secondary-action" data-auth-choice="central">Központi fiók – belépés / új fiók / jelszó-helyreállítás</button><p class="auth-copy">A központi fiók új gépen is elérhető. A korábbi helyi profil külön marad.</p>' : '';
   const storeSession = (account) => sessionStorage.setItem(SESSION_KEY, account.sessionRevision
     ? JSON.stringify([account.email, account.sessionRevision])
     : account.email);
@@ -125,7 +129,7 @@
     const joinButton = document.querySelector('.top-join');
     if (!joinButton) return;
 
-    const member = getMember();
+    const member = accessMember();
     const label = joinButton.querySelector('span');
 
     if (member) {
@@ -206,7 +210,7 @@
   const closeModal = () => {
     pendingRecoveryKey = null;
     // Do not retain a revealed key or entered recovery credentials in a hidden modal.
-    body.querySelector('#recovery-activate-form, #recovery-key-form, #recovery-reset-form')?.remove();
+    body.querySelector('#recovery-activate-form, #recovery-key-form, #recovery-reset-form, #central-auth-frame')?.remove();
     modal.classList.remove('open');
     modal.setAttribute('aria-hidden', 'true');
     document.body.style.overflow = '';
@@ -250,7 +254,7 @@
   );
 
   const downloadsBody = () => {
-    const member = getMember();
+    const member = accessMember();
     const status = member
       ? '<div class="member-status ok">✓ Regisztrált hozzáférés aktív: <b>' + escapeHtml(member.name) + '</b></div>'
       : '<div class="member-status locked">🔒 A letöltéshez regisztráció szükséges.</div>';
@@ -267,8 +271,13 @@
       '</div>';
   };
 
-  const openAccountGateway = (targetUrl = '') => {
+  const openCentralAuth = () => {
+    if(!centralEndpoint)return;
+    openModal('Központi GamesTech fiók','<iframe id="central-auth-frame" src="auth-service/candidate.html" title="Központi fiók kezelése" style="width:100%;height:min(66vh,640px);border:0"></iframe>', '<button type="button" class="back-auth secondary-action">← Helyi profil</button>'+(pendingProtectedUrl?'<button type="button" class="primary continue-protected">Folytatás a letöltéshez</button>':''),'auth-mode');
+  };
+  const openAccountGateway = (targetUrl = '', preferLocal = false) => {
     pendingProtectedUrl = targetUrl || '';
+    if(centralMember && !preferLocal){openCentralAuth();return;}
     const member = getMember();
 
     if (member) {
@@ -289,7 +298,7 @@
           (member.recoveryKeyHash ? 'Helyreállítási kulcs beállítva. Az új kulcs aktiválása érvényteleníti a régit.' : 'Állíts be egyszer használható helyreállítási kulcsot arra az esetre, ha elfelejted a jelszavad.') +
         '</p></div>' +
         '<button type="button" class="secondary-action" data-auth-choice="recovery-key">Helyreállítási kulcs ' +
-          (member.recoveryKeyHash ? 'cseréje' : 'létrehozása') + '</button>',
+          (member.recoveryKeyHash ? 'cseréje' : 'létrehozása') + '</button>' + centralEntry(),
         (pendingProtectedUrl
           ? '<button type="button" class="primary continue-protected">Folytatás</button>'
           : '') +
@@ -307,14 +316,14 @@
       '</div>' +
       '<div class="auth-choice-grid">' +
         '<button type="button" class="auth-choice primary-choice" data-auth-choice="register">' +
-          '<span class="auth-choice-icon">＋</span><b>Regisztráció</b><small>Új GamesTech hozzáférés létrehozása</small><span class="choice-arrow">→</span>' +
+          '<span class="auth-choice-icon">＋</span><b>' + (centralEndpoint?'Helyi regisztráció':'Regisztráció') + '</b><small>Új GamesTech hozzáférés létrehozása</small><span class="choice-arrow">→</span>' +
         '</button>' +
         '<button type="button" class="auth-choice" data-auth-choice="login">' +
-          '<span class="auth-choice-icon">↳</span><b>Belépés</b><small>Meglévő hozzáférés használata</small><span class="choice-arrow">→</span>' +
+          '<span class="auth-choice-icon">↳</span><b>' + (centralEndpoint?'Helyi belépés':'Belépés') + '</b><small>Meglévő hozzáférés használata</small><span class="choice-arrow">→</span>' +
         '</button>' +
       '</div>' +
       '<div class="local-security-note"><span class="note-dot"></span><p>Elfelejtetted a jelszavad? A fiókodnál korábban elmentett helyreállítási kulccsal új jelszót állíthatsz be ugyanebben a böngészőben.</p></div>' +
-      '<button type="button" class="secondary-action" data-auth-choice="forgot-password">Elfelejtett jelszó</button>',
+      '<button type="button" class="secondary-action" data-auth-choice="forgot-password">Elfelejtett jelszó</button>' + centralEntry(),
       '',
       'auth-mode'
     );
@@ -431,8 +440,38 @@
     pendingRecoveryKey = { digest, snapshot };
   };
 
+  const refreshCentralSession=async()=>{
+    if(!centralEndpoint||!centralToken)return false;
+    const token=centralToken, epoch=centralEpoch;
+    try{
+      const res=await fetch(centralEndpoint+'/v1/session',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:'{}'});
+      const data=await res.json();
+      if(epoch!==centralEpoch||token!==centralToken)return false;
+      if(!res.ok||!data.ok||typeof data.displayName!=='string'||!/^[a-f0-9]{32}$/.test(data.id))throw Error('session');
+      centralMember={name:data.displayName,central:true};updateAccountUI();return true;
+    }catch{if(epoch===centralEpoch&&token===centralToken){centralToken=null;centralMember=null;centralEpoch++;updateAccountUI();}return false;}
+  };
+  window.addEventListener('message',async e=>{
+    const frame=document.getElementById('central-auth-frame');
+    if(!centralEndpoint||!frame||e.source!==frame.contentWindow||e.origin!==location.origin)return;
+    const data=e.data;
+    if(data?.kind==='gt-auth-ready'&&centralToken)frame.contentWindow.postMessage({kind:'gt-auth-resume',token:centralToken},location.origin);
+    if(data?.kind==='gt-auth-session'&&/^[a-f0-9]{64}$/.test(data.token||'')){centralToken=data.token;centralMember=null;centralEpoch++;await refreshCentralSession();}
+    if(data?.kind==='gt-auth-logout'){centralToken=null;centralMember=null;centralEpoch++;updateAccountUI();}
+  });
+  const openCentralProtected=async(url)=>{
+    // Open synchronously from the user gesture, separating the opener before navigation.
+    const popup=window.open('about:blank','_blank'); if(popup)popup.opener=null;
+    if(await refreshCentralSession()){
+      pendingProtectedUrl='';closeModal();
+      if(popup)popup.location.replace(url);else window.location.assign(url);
+    }else{
+      popup?.close();openAccountGateway(url,true);showToast('A központi munkamenet nem érvényes. Jelentkezz be újra.');
+    }
+  };
   const continueProtected = () => {
     if (!pendingProtectedUrl) return;
+    if (centralToken) { void openCentralProtected(pendingProtectedUrl); return; }
     if (!getMember()) { openAccountGateway(pendingProtectedUrl); return; }
     const url = pendingProtectedUrl;
     pendingProtectedUrl = '';
@@ -441,6 +480,7 @@
   };
 
   const requireRegistration = (url) => {
+    if(centralToken){void openCentralProtected(url);return;}
     if (!getMember()) {
       openAccountGateway(url);
       return;
@@ -490,6 +530,7 @@
 
     const authChoice = e.target.closest('[data-auth-choice]');
     if (authChoice) {
+      if(authChoice.dataset.authChoice==='central')openCentralAuth();
       if (authChoice.dataset.authChoice === 'register') openRegistration();
       if (authChoice.dataset.authChoice === 'login') openLogin();
       if (authChoice.dataset.authChoice === 'forgot-password') openPasswordReset();
@@ -503,7 +544,7 @@
     }
 
     if (e.target.closest('.back-auth')) {
-      openAccountGateway(pendingProtectedUrl);
+      openAccountGateway(pendingProtectedUrl,true);
       return;
     }
 
@@ -799,7 +840,7 @@
     platforms: () => openModal(
       'Windows / Linux',
       '<p>A letölthető csomagok Windows és Linux környezetre készültek. A Professional HUB egy közös, univerzális felületet biztosít.</p>' +
-      (getMember() ? '<div class="member-status ok">✓ Regisztrált hozzáférés aktív.</div>' : '<div class="member-status locked">🔒 Letöltéshez regisztráció szükséges.</div>'),
+      (accessMember() ? '<div class="member-status ok">✓ Regisztrált hozzáférés aktív.</div>' : '<div class="member-status locked">🔒 Letöltéshez regisztráció szükséges.</div>'),
       downloadActions()
     ),
     account: () => openAccountGateway(),

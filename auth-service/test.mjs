@@ -17,9 +17,9 @@ try {
   const c=await chromiumBrowser.newContext();
   await c.route(origin+'/**',async route=>{
    const name=new URL(route.request().url()).pathname.split('/').pop();
-   const allowed=['candidate.html','candidate-ui.mjs','client.mjs'];
+   const allowed=['candidate.html','candidate-ui.mjs','client.mjs','config.js'];
    if(!allowed.includes(name))return route.abort();
-   await route.fulfill({status:200,contentType:name.endsWith('.html')?'text/html':'text/javascript',body:await readFile('auth-service/'+name,'utf8')});
+   await route.fulfill({status:200,contentType:name.endsWith('.html')?'text/html':'text/javascript',body:name==='config.js'?"Object.defineProperty(window,'GT_HU_CENTRAL_AUTH_ENDPOINT',{value:'https://auth-candidate.invalid/',writable:false,configurable:false});":await readFile('auth-service/'+name,'utf8')});
   });
   await c.route(api+'/**',async route=>{
    const req=route.request(),headers={...req.headers(),'CF-Connecting-IP':ip};
@@ -31,7 +31,7 @@ try {
  const a=await context('192.0.2.1'); const p=a.page;
  const oldPassword='candidate-only-old-password',newPassword='candidate-only-new-password';
  await p.locator('#show-register').click();await p.locator('#register-form [name=displayName]').fill('Candidate Test');
- await p.locator('#register-form [name=password]').fill(oldPassword);await p.locator('#register-form button').click();
+ await p.locator('#register-form [name=password]').fill(oldPassword);await p.locator('#register-form [name=consent]').check();await p.locator('#register-form button').click();
  await p.locator('#save').waitFor({state:'visible'});
  const id=await p.locator('#save-id').innerText();const code=await p.locator('#save-code').innerText();
  assert.match(id,/^[a-f0-9]{32}$/);assert.match(normalizeRecoveryCode(code),/^[a-f0-9]{64}$/);assert.equal(await p.locator('#activate').isEnabled(),false);
@@ -65,5 +65,60 @@ try {
  const invalidId='2'.repeat(32);let limited;
  for(let i=0;i<11;i++)limited=await request('login',{id:invalidId,credential:'0'.repeat(64)},null,'192.0.2.7');
  assert.equal(limited.status,429);
+
+// Integration with the actual HU web page, not just standalone auth fixture.
+// Test config injected only by this isolated browser harness; repo config remains null.
+const sitePath='/GamesTech-Professional-HU/';
+async function siteContext(ip,enabled=true){
+ const cx=await chromiumBrowser.newContext({viewport:{width:1280,height:800}});
+ await cx.addInitScript(()=>{window.__downloads=[];window.open=(url)=>{if(url==='about:blank')return {opener:window,location:{replace:(dest)=>window.__downloads.push(dest)},close:()=>{}};window.__downloads.push(String(url));return null;};});
+ await cx.route('**/*',async route=>{
+  const req=route.request(),u=new URL(req.url());
+  if(u.origin===api){const result=await mf.dispatchFetch(req.url(),{method:req.method(),headers:{...req.headers(),'CF-Connecting-IP':ip},body:req.postDataBuffer()||undefined});return route.fulfill({status:result.status,headers:Object.fromEntries(result.headers),body:Buffer.from(await result.arrayBuffer())});}
+  if(u.origin!==origin||!u.pathname.startsWith(sitePath))return route.abort();
+  let path=u.pathname.slice(sitePath.length)||'index.html';
+  if(path.includes('..'))return route.abort();
+  const ext=path.split('.').pop(),types={html:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',json:'application/json',svg:'image/svg+xml',webp:'image/webp',png:'image/png',jpg:'image/jpeg'};
+  try{
+   const body=path==='auth-service/config.js'&&enabled?"Object.defineProperty(window,'GT_HU_CENTRAL_AUTH_ENDPOINT',{value:'https://auth-candidate.invalid/',writable:false,configurable:false});":await readFile(path);
+   return route.fulfill({status:200,contentType:types[ext]||'application/octet-stream',body});
+  }catch{return route.fulfill({status:404,body:''});}
+ });
+ const p=await cx.newPage();await p.goto(origin+sitePath,{waitUntil:'domcontentloaded'});
+ return {cx,p};
+}
+const gate=async p=>{await p.locator('[data-action="games"]').first().click();await p.locator('#modal .protected-link').first().click();};
+const count=p=>p.evaluate(()=>window.__downloads.length);
+const disabled=await siteContext('192.0.2.10',false);
+await gate(disabled.p);await disabled.p.locator('[data-auth-choice="register"]').waitFor();assert.equal(await disabled.p.locator('[data-auth-choice="central"]').count(),0);assert.equal(await count(disabled.p),0);
+await disabled.cx.close();
+const first=await siteContext('192.0.2.11'), fp=first.p;
+await gate(fp);await fp.locator('[data-auth-choice="central"]').click();
+const ff=fp.frameLocator('#central-auth-frame');
+await ff.locator('#show-register').click();
+await ff.locator('#register-form [name=displayName]').fill('Integrated synthetic');
+await ff.locator('#register-form [name=password]').fill(oldPassword);
+await ff.locator('#register-form [name=consent]').check();await ff.locator('#register-form button').click();
+const integratedId=await ff.locator('#save-id').innerText();const integratedCode=await ff.locator('#save-code').innerText();await ff.locator('#save-confirm').check();await ff.locator('#activate').click();
+await ff.getByText('Központi fiók létrejött. Jelentkezz be.',{exact:true}).waitFor();
+await ff.locator('#login-form [name=password]').fill(oldPassword);await ff.locator('#login-form button').click();await fp.locator('.top-join.account-active').waitFor();
+assert.equal(await count(fp),0);await fp.locator('.continue-protected').click();
+await fp.waitForFunction(()=>window.__downloads.length===1);
+assert.match((await fp.evaluate(()=>window.__downloads[0])),/R16\.10\.2_WINDOWS_LINUX\.zip$/);
+assert.equal(await fp.evaluate(()=>localStorage.getItem('gamestech_member_v2')),null);
+const second=await siteContext('192.0.2.12'),sp=second.p;
+await gate(sp);await sp.locator('[data-auth-choice="central"]').click();const sf=sp.frameLocator('#central-auth-frame');
+await sf.locator('#show-recover').click();await sf.locator('#recover-form [name=id]').fill(integratedId);await sf.locator('#recover-form [name=code]').fill(integratedCode);
+await sf.locator('#recover-form [name=password]').fill(newPassword);await sf.locator('#recover-form [name=confirm]').fill(newPassword);await sf.locator('#recover-form button').click();
+await sf.getByText('Új jelszó beállítva.',{exact:false}).waitFor();
+assert.equal(await count(sp),0);assert.equal(await sp.locator('.top-join.account-active').count(),0);
+await sf.locator('#login-form [name=password]').fill(newPassword);await sf.locator('#login-form button').click();await sp.locator('.top-join.account-active').waitFor();
+await sp.locator('.continue-protected').click();await sp.waitForFunction(()=>window.__downloads.length===1);
+assert.match((await sp.evaluate(()=>window.__downloads[0])),/R16\.10\.2_WINDOWS_LINUX\.zip$/);
+await gate(fp);await fp.locator('[data-auth-choice="login"]').waitFor();assert.equal(await count(fp),1,'revoked prior session must not open another download');
+assert.equal(await fp.locator('.top-join.account-active').count(),0);
+await first.cx.close();await second.cx.close();
+console.log('PASS: real HU site integration, disabled config, no anonymous download, explicit central enrollment, clean-browser reset then login, original R16.10.2 pointer, revoked session denied.');
+
  console.log('PASS: independent real Chromium contexts, D1 emulation, saved identifier+code, no local data, clean-device login and reset, old key/password rejected, atomic replay race, session generation revoked, hashes only, CORS and rate-limit.');
 }finally{await chromiumBrowser?.close();await mf.dispose();}
