@@ -1,0 +1,645 @@
+name: HU R16.10.3 pinned owner preparation (NEVER PUBLISH)
+on:
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: Exact reviewed candidate Git SHA (40 lowercase hex)
+        default: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+        required: true
+      mode:
+        description: Verify only by default; staged-sign requires protected owner approval
+        type: choice
+        options: [verify-only, staged-sign]
+        default: verify-only
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: hu-r16103-production-prepare
+  cancel-in-progress: false
+jobs:
+  owner-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GAMESTECH_UPDATE_PUBLIC_KEY_HEX: ${{ vars.GAMESTECH_UPDATE_PUBLIC_KEY_HEX }}
+      GAMESTECH_UPDATE_AUTH_ORIGIN: ${{ vars.GAMESTECH_UPDATE_AUTH_ORIGIN }}
+      GAMESTECH_UPDATE_CURRENT_SEQUENCE: '3'
+      GAMESTECH_UPDATE_CURRENT_VERSION: '2.0.34-r16.10-3-native-rust'
+      EXPECTED_SHA: ${{ inputs.expected_commit }}
+      ACTOR: ${{ github.actor }}
+      TRIGGER_ACTOR: ${{ github.triggering_actor }}
+      REPOSITORY_OWNER: ${{ github.repository_owner }}
+    steps:
+      - name: Require actual owner and exact reviewed draft commit
+        run: |
+          set -euo pipefail
+          test "$ACTOR" = "$REPOSITORY_OWNER"
+          test "$TRIGGER_ACTOR" = "$REPOSITORY_OWNER"
+          test "$GITHUB_REPOSITORY" = hutoczky/GamesTech-Professional-HU
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$EXPECTED_SHA" = 723a774d90e60c5eff96902defa3ddab188b1f5d
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+          persist-credentials: false
+      - name: Confirm exact reviewed candidate checkout
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = '723a774d90e60c5eff96902defa3ddab188b1f5d'
+      - run: |
+          set -euo pipefail
+          python3 releases/r16.10.3/native-package/production_release.py self-test
+          python3 releases/r16.10.3/native-package/production_release.py preflight
+  signer-fixture:
+    needs: owner-preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+          persist-credentials: false
+      - name: Confirm exact reviewed candidate checkout
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = '723a774d90e60c5eff96902defa3ddab188b1f5d'
+      - run: python3 releases/r16.10.3/native-package/production_release.py fixture-artifact signer-fixture
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: r16103-SIGNER-FIXTURE-ONLY-NOT-FOR-RELEASE
+          path: signer-fixture
+          retention-days: 1
+  native-tests:
+    needs: signer-fixture
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: releases/r16.10.3/native-rust
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+          persist-credentials: false
+      - name: Confirm exact reviewed candidate checkout
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = '723a774d90e60c5eff96902defa3ddab188b1f5d'
+      - name: Native Rust toolchain
+        run: |
+          rustc --version
+          cargo --version
+      - name: Download exact stable fixture package (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 4 --connect-timeout 20 --max-time 240 'https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.2-dune-16051/GamesTech_HU_Professional_HUB_R16.10.2_DUNE_1.6.05.1_WINDOWS_LINUX.zip' -o stable-fixture.zip
+          echo '4e36dcfd1c28a3c14cc303171722768bb6e1f05ec40c3a63fb5772e656d21875  stable-fixture.zip' | sha256sum -c
+          unzip -p stable-fixture.zip '*/bundle.zip' > fixture-bundle.zip
+          unzip -q stable-fixture.zip '*/assets/*' '*/assetl/*' -d fixture-ui-outer
+          mv fixture-ui-outer/* fixture-ui
+          rmdir fixture-ui-outer
+          mkdir fixture-components
+          unzip -q fixture-bundle.zip 'nomad/*' 'mainseq/*' '7dtd/*' 'peripeteia/*' 'starfield/*' 'myst4/*' 'myst5/*' 'subtlc/Payload/TheLastCaretaker/*' 'scrap/data/*' 'elite/*' -d fixture-components
+          unzip -p stable-fixture.zip '*/KULON_TELEPITO/*.zip' > fixture-planet.zip
+          mkdir -p fixture-components/planet/data
+          unzip -q -j fixture-planet.zip '*/data/*' -d fixture-components/planet/data
+          rm stable-fixture.zip fixture-bundle.zip fixture-planet.zip
+          for pair in NOMAD:nomad MAINSEQ:mainseq 7DTD:7dtd PERIPETEIA:peripeteia STARFIELD:starfield MYST4:myst4 MYST5:myst5 TLC:subtlc SCRAP:scrap ELITE:elite PLANET:planet; do
+            d="$(pwd)/fixture-components/${pair#*:}"
+            if [ "$RUNNER_OS" = Windows ]; then d="$(cygpath -w "$d")"; fi
+            echo "GT_NATIVE_FIXTURE_${pair%%:*}=$d" >> "$GITHUB_ENV"
+          done
+      - name: Download exact stable fixture package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          curl.exe --fail --location --retry 4 --connect-timeout 20 --max-time 240 'https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.2-dune-16051/GamesTech_HU_Professional_HUB_R16.10.2_DUNE_1.6.05.1_WINDOWS_LINUX.zip' -o stable-fixture.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture download failed' }
+          if ((Get-FileHash stable-fixture.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '4e36dcfd1c28a3c14cc303171722768bb6e1f05ec40c3a63fb5772e656d21875') { throw 'Fixture SHA mismatch' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $outer = [IO.Compression.ZipFile]::OpenRead((Join-Path $PWD 'stable-fixture.zip'))
+          try {
+            $uiRoot = Join-Path $PWD 'fixture-ui'
+            foreach ($e in $outer.Entries) {
+              $parts = $e.FullName.Split('/')
+              if ($parts.Length -lt 3 -or $parts[1] -notin @('assets','assetl') -or !$e.Name) { continue }
+              if ($parts -contains '..' -or $e.FullName.Contains('\') -or $e.FullName.Contains(':')) { throw 'Unsafe UI entry' }
+              $target = Join-Path $uiRoot (($parts[1..($parts.Length-1)]) -join '\')
+              New-Item -ItemType Directory -Force (Split-Path $target -Parent) | Out-Null
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($e,$target,$false)
+            }
+            $entry = @($outer.Entries | Where-Object { $_.FullName.EndsWith('/bundle.zip') })
+            if ($entry.Count -ne 1) { throw 'Fixture nested bundle missing' }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry[0],(Join-Path $PWD 'fixture-bundle.zip'),$false)
+            $planet = @($outer.Entries | Where-Object { $_.FullName -match '/KULON_TELEPITO/[^/]+\.zip$' })
+            if ($planet.Count -ne 1) { throw 'Fixture Planet package missing' }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($planet[0],(Join-Path $PWD 'fixture-planet.zip'),$false)
+          } finally { $outer.Dispose() }
+          $inner = [IO.Compression.ZipFile]::OpenRead((Join-Path $PWD 'fixture-bundle.zip'))
+          $root = Join-Path $PWD 'fixture-components'
+          $groups = @('nomad','mainseq','7dtd','peripeteia','starfield','myst4','myst5','subtlc','scrap','elite')
+          try {
+            foreach ($e in $inner.Entries) {
+              if ($e.Name -eq '' -or $e.FullName.Split('/')[0] -notin $groups) { continue }
+              if ($e.FullName.Split('/') -contains '..' -or $e.FullName.Contains('\') -or $e.FullName.Contains(':')) { throw 'Unsafe fixture entry' }
+              $dest = Join-Path $root ($e.FullName.Replace('/','\'))
+              New-Item -ItemType Directory -Force (Split-Path $dest -Parent) | Out-Null
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($e,$dest,$false)
+            }
+          } finally { $inner.Dispose() }
+          $planet = [IO.Compression.ZipFile]::OpenRead((Join-Path $PWD 'fixture-planet.zip'))
+          try {
+            $destdir = Join-Path $root 'planet/data'
+            New-Item -ItemType Directory -Force $destdir | Out-Null
+            foreach($e in $planet.Entries) { if ($e.Name -and $e.FullName -match '/data/[^/]+$') { [IO.Compression.ZipFileExtensions]::ExtractToFile($e,(Join-Path $destdir $e.Name),$false) } }
+          } finally { $planet.Dispose() }
+          "GT_NATIVE_FIXTURE_PLANET=$(Join-Path $root 'planet')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Remove-Item stable-fixture.zip,fixture-bundle.zip,fixture-planet.zip
+          foreach ($group in $groups) { $variable = if ($group -eq "subtlc") { "TLC" } else { $group.ToUpperInvariant() }; "GT_NATIVE_FIXTURE_$variable=$(Join-Path $root $group)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append }
+      - name: Acquire exact Peripeteia dependency archives (hash and structure only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 2 --connect-timeout 20 --max-time 120 'https://builds.bepinex.dev/projects/bepinex_be/785/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.785%2B6abdba4.zip' -o 'bep.zip'
+          echo '2a7cbf74d26abe4765c3e662db1721b923bac39849ebfef2ca5dc7de7e2d9b7f  bep.zip' | sha256sum -c
+          d="$(pwd)/bep.zip"
+          if [ "$RUNNER_OS" = Windows ]; then d="$(cygpath -w "$d")"; fi
+          echo "GT_BEPINEX_ZIP=$d" >> "$GITHUB_ENV"
+          curl --fail --location --retry 2 --connect-timeout 20 --max-time 120 'https://github.com/bbepis/XUnity.AutoTranslator/releases/download/v5.6.1/XUnity.AutoTranslator-BepInEx-IL2CPP-5.6.1.zip' -o 'xunity.zip'
+          echo '9d6b26e9d4957459bdb64b6d4852edb39cd5e8d31c28e0a157cefd6510ada811  xunity.zip' | sha256sum -c
+          d="$(pwd)/xunity.zip"
+          if [ "$RUNNER_OS" = Windows ]; then d="$(cygpath -w "$d")"; fi
+          echo "GT_XUNITY_ZIP=$d" >> "$GITHUB_ENV"
+          curl --fail --location --retry 2 --connect-timeout 20 --max-time 120 'https://github.com/ManlyMarco/RandomPlugins/releases/download/r1/AutoTranslator.IL2CPP.BruteForceFix_v1.0.zip' -o 'brute.zip'
+          echo '5366c8b8243f5e0a80190b108aec0aa0c9df0c7a5bc52083a3cad05f3a8d0b37  brute.zip' | sha256sum -c
+          d="$(pwd)/brute.zip"
+          if [ "$RUNNER_OS" = Windows ]; then d="$(cygpath -w "$d")"; fi
+          echo "GT_BRUTEFORCE_ZIP=$d" >> "$GITHUB_ENV"
+      - name: Build exact native Linux graphical fixture
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libx11-dev libpng-dev xvfb xauth
+          gcc -O2 -Wall ../native-ui/native_ui.c -o fixture-ui/GamesTech_HU_Professional_Hub_V2.0.34_Linux -lX11 -lpng -lm
+          echo "GT_NATIVE_FIXTURE_GUI=$(pwd)/fixture-ui/GamesTech_HU_Professional_Hub_V2.0.34_Linux" >> "$GITHUB_ENV"
+      - name: Build exact native Windows graphical fixture
+        if: runner.os == 'Windows'
+        run: |
+          go version
+          go build -ldflags "-H windowsgui" -o fixture-ui/GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe ../native-ui/native_windows.go
+          if ($LASTEXITCODE -ne 0) { throw "Go GUI build failed" }
+          "GT_NATIVE_FIXTURE_GUI=$(Join-Path $PWD 'fixture-ui/GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Cross-platform safety and transaction fixtures (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a cargo test --locked --all-targets -- --nocapture --test-threads=1
+      - name: Cross-platform safety and transaction fixtures (Windows)
+        if: runner.os == 'Windows'
+        run: cargo test --locked --all-targets -- --nocapture --test-threads=1
+      - name: Build standalone internal native runtime (not a release)
+        run: cargo build --locked --release
+      - name: Linux executable check
+        if: runner.os == 'Linux'
+        run: |
+          file target/release/gamestech-hu-native
+          ldd target/release/gamestech-hu-native
+          target/release/gamestech-hu-native --version
+      - name: Windows executable check
+        if: runner.os == 'Windows'
+        run: .\target\release\gamestech-hu-native.exe --version
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: r16103-rust-internal-${{ runner.os }}
+          path: |
+            releases/r16.10.3/native-rust/Cargo.lock
+            releases/r16.10.3/native-rust/target/release/gamestech-hu-native
+            releases/r16.10.3/native-rust/target/release/gamestech-hu-native.exe
+          if-no-files-found: error
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: r16103-SIGNER-FIXTURE-ONLY-NOT-FOR-RELEASE
+          path: releases/r16.10.3/native-rust/signer-fixture
+      - name: Compile production-mode fixture key and verify staged signer output (Linux; never distribute)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GAMESTECH_RELEASE_MODE=production GAMESTECH_UPDATE_CURRENT_SEQUENCE=3 GAMESTECH_UPDATE_CURRENT_VERSION='2.0.34-r16.10-3-native-rust'
+          export GAMESTECH_UPDATE_PUBLIC_KEY_HEX="$(cat signer-fixture/fixture-public-key.txt)" GAMESTECH_UPDATE_AUTH_ORIGIN=https://fixture.invalid
+          cargo build --locked --release
+          target/release/gamestech-hu-native release-verify --zip signer-fixture/fixture.zip --manifest signer-fixture/fixture-signed.json
+          target/release/gamestech-hu-native update-config
+          rm target/release/gamestech-hu-native
+      - name: Compile production-mode fixture key and verify staged signer output (Windows; never distribute)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:GAMESTECH_RELEASE_MODE='production'
+          $env:GAMESTECH_UPDATE_CURRENT_SEQUENCE='3'
+          $env:GAMESTECH_UPDATE_CURRENT_VERSION='2.0.34-r16.10-3-native-rust'
+          $env:GAMESTECH_UPDATE_PUBLIC_KEY_HEX=(Get-Content signer-fixture/fixture-public-key.txt -Raw).Trim()
+          $env:GAMESTECH_UPDATE_AUTH_ORIGIN='https://fixture.invalid'
+          cargo build --locked --release
+          if ($LASTEXITCODE -ne 0) {throw 'Fixture-configured build failed'}
+          & target/release/gamestech-hu-native.exe release-verify --zip signer-fixture/fixture.zip --manifest signer-fixture/fixture-signed.json
+          if ($LASTEXITCODE -ne 0) {throw 'Fixture signer verification failed'}
+          & target/release/gamestech-hu-native.exe update-config
+          if ($LASTEXITCODE -ne 0) {throw 'Fixture trust configuration failed'}
+          Remove-Item -LiteralPath target/release/gamestech-hu-native.exe
+
+  prepare:
+    needs: owner-preflight
+    env:
+      GAMESTECH_RELEASE_MODE: production
+      GAMESTECH_UPDATE_CURRENT_SEQUENCE: '3'
+      GAMESTECH_UPDATE_CURRENT_VERSION: '2.0.34-r16.10-3-native-rust'
+      GAMESTECH_UPDATE_PUBLIC_KEY_HEX: ${{ vars.GAMESTECH_UPDATE_PUBLIC_KEY_HEX }}
+      GAMESTECH_UPDATE_AUTH_ORIGIN: ${{ vars.GAMESTECH_UPDATE_AUTH_ORIGIN }}
+      HUB_ARCHIVE_ROOT: GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX
+      HUB_ZIP: GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX.zip
+      HUB_ARCHIVE_ARTIFACT: r16103-PRODUCTION-CANDIDATE-NOT-PUBLISHED
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+          persist-credentials: false
+      - name: Confirm exact reviewed candidate checkout
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = '723a774d90e60c5eff96902defa3ddab188b1f5d'
+      - name: Fixture-only signer checks and production origin preflight
+        run: |
+          set -euo pipefail
+          python3 releases/r16.10.3/native-package/production_release.py self-test
+          if [ "$GAMESTECH_RELEASE_MODE" = production ]; then python3 releases/r16.10.3/native-package/production_release.py preflight; fi
+      - name: Acquire exact public rollback ZIP
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 4 --connect-timeout 20 --max-time 240 'https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.2-dune-16051/GamesTech_HU_Professional_HUB_R16.10.2_DUNE_1.6.05.1_WINDOWS_LINUX.zip' -o stable.zip
+          echo '4e36dcfd1c28a3c14cc303171722768bb6e1f05ec40c3a63fb5772e656d21875  stable.zip' | sha256sum -c
+          python3 releases/r16.10.3/native-package/prepare_internal.py stable.zip candidate releases/r16.10.3/native-package
+          rm stable.zip
+          ls -lh candidate/bundle.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: r16103-native-test-data-only
+          path: candidate/
+          compression-level: 0
+          retention-days: 7
+  smoke:
+    env:
+      GAMESTECH_RELEASE_MODE: production
+      GAMESTECH_UPDATE_CURRENT_SEQUENCE: '3'
+      GAMESTECH_UPDATE_CURRENT_VERSION: '2.0.34-r16.10-3-native-rust'
+      GAMESTECH_UPDATE_PUBLIC_KEY_HEX: ${{ vars.GAMESTECH_UPDATE_PUBLIC_KEY_HEX }}
+      GAMESTECH_UPDATE_AUTH_ORIGIN: ${{ vars.GAMESTECH_UPDATE_AUTH_ORIGIN }}
+      HUB_ARCHIVE_ROOT: GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX
+      HUB_ZIP: GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX.zip
+      HUB_ARCHIVE_ARTIFACT: r16103-PRODUCTION-CANDIDATE-NOT-PUBLISHED
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+          persist-credentials: false
+      - name: Confirm exact reviewed candidate checkout
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = '723a774d90e60c5eff96902defa3ddab188b1f5d'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: r16103-native-test-data-only
+          path: candidate
+      - name: Compile bundle-pinned native Linux candidate
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GAMESTECH_BUNDLE_SHA256="$(sha256sum candidate/bundle.zip | cut -d' ' -f1)"
+          gui_flags=()
+          if [ "$GAMESTECH_RELEASE_MODE" = production ]; then gui_flags+=('-DGT_RELEASE_LABEL="R16.10.3"'); else unset GAMESTECH_UPDATE_PUBLIC_KEY_HEX GAMESTECH_UPDATE_AUTH_ORIGIN; fi
+          cargo build --locked --release --manifest-path releases/r16.10.3/native-rust/Cargo.toml
+          cp releases/r16.10.3/native-rust/target/release/gamestech-hu-native candidate/
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libx11-dev libpng-dev xvfb xauth xdotool x11-utils
+          gcc -O2 "${gui_flags[@]}" releases/r16.10.3/native-ui/native_ui.c -o candidate/GamesTech_HU_Professional_Hub_V2.0.34_Linux -Wl,-Bstatic -lpng -lz -Wl,-Bdynamic -lX11 -lm
+          ldd candidate/GamesTech_HU_Professional_Hub_V2.0.34_Linux | tee gui-libraries.txt
+          ! grep -E 'not found|libpng' gui-libraries.txt
+          ldd candidate/gamestech-hu-native | tee rust-libraries.txt
+          ! grep -E 'not found|python|libstdc\+\+' rust-libraries.txt
+          cp candidate/GamesTech_HU_Professional_Hub_V2.0.34_Linux candidate/GamesTech_HU_DUPLA_KATT_LINUX
+          chmod +x candidate/gamestech-hu-native candidate/GamesTech_HU_Professional_Hub_V2.0.34_Linux candidate/GamesTech_HU_DUPLA_KATT_LINUX candidate/*.sh candidate/KULON_TELEPITO/PlanetCrafter/START_LINUX.sh
+      - name: Compile bundle-pinned native Windows candidate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:GAMESTECH_BUNDLE_SHA256=(Get-FileHash candidate/bundle.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $ldflags='-H windowsgui'
+          if ($env:GAMESTECH_RELEASE_MODE -eq 'production') { $ldflags+=' -X main.releaseLabel=R16.10.3' } else { Remove-Item Env:GAMESTECH_UPDATE_PUBLIC_KEY_HEX,Env:GAMESTECH_UPDATE_AUTH_ORIGIN -ErrorAction SilentlyContinue }
+          $env:RUSTFLAGS='-C target-feature=+crt-static'
+          cargo build --locked --release --manifest-path releases/r16.10.3/native-rust/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'Native compile failed' }
+          Copy-Item releases/r16.10.3/native-rust/target/release/gamestech-hu-native.exe candidate/
+          go build -ldflags $ldflags -o candidate/GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe releases/r16.10.3/native-ui/native_windows.go
+          if ($LASTEXITCODE -ne 0) { throw 'Native GUI compile failed' }
+          Copy-Item candidate/GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe candidate/GamesTech_HU_DUPLA_KATT_WINDOWS.exe
+          $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dump=Get-ChildItem (Join-Path $vs 'VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe') | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$dump) { throw 'PE dependency inspector missing from build runner' }
+          foreach($exe in @('candidate/gamestech-hu-native.exe','candidate/GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe')) {
+            $deps=& $dump.FullName /DEPENDENTS $exe | Out-String
+            $deps
+            if ($LASTEXITCODE -ne 0 -or $deps -match '(?i)python\d*\.dll|vcruntime[0-9_]+\.dll|msvcp[0-9_]+\.dll') {throw 'Unexpected separate runtime dependency'}
+          }
+      - name: Actual Linux package dispatch and graphical update-button check
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GT_HUB_ROOT="$(realpath candidate)" GAMESTECH_SCRAP_NO_WATCH=1
+          export XDG_STATE_HOME="$(mktemp -d)"
+          export HOME="$(mktemp -d)"
+          set +e
+          candidate/gamestech-hu-native hub-audit --root "$GT_HUB_ROOT"
+          rc=$?
+          set -e
+          if [ "$GAMESTECH_RELEASE_MODE" = production ]; then
+            test "$rc" = 0
+            candidate/gamestech-hu-native update-config | python3 -c 'import json,sys,os; m=json.load(sys.stdin); assert m=={"public_key_hex":os.environ["GAMESTECH_UPDATE_PUBLIC_KEY_HEX"],"auth_origin":os.environ["GAMESTECH_UPDATE_AUTH_ORIGIN"],"sequence":3,"version":os.environ["GAMESTECH_UPDATE_CURRENT_VERSION"]}'
+          else test "$rc" = 33; fi
+          game="$(mktemp -d)/7 Days To Die"
+          mkdir -p "$game/Data/Config"
+          printf 'Key,english\nA,Hello\n' > "$game/Data/Config/Localization.csv"
+          touch "$game/7DaysToDie.exe"
+          bash candidate/dispatch_linux.sh install 7dtd "$game"
+          test "$(sha256sum "$game/Mods/zzz_GamesTech_7DTD_HU/Config/Localization.csv" | cut -d' ' -f1)" = 5f14ca403612d20662e6a183ab829b9e21e5efc1bc57f062a70d6f4d5283585f
+          bash candidate/dispatch_linux.sh restore 7dtd "$game"
+          test ! -e "$game/Mods/zzz_GamesTech_7DTD_HU"
+          xvfb-run -a bash releases/r16.10.3/native-package/test_update_linux.sh
+      - name: Actual Windows package dispatch and graphical update-button check
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:GT_HUB_ROOT=(Resolve-Path candidate).Path
+          $env:GAMESTECH_SCRAP_NO_WATCH='1'
+          $env:LOCALAPPDATA=Join-Path $env:RUNNER_TEMP ('GT-HUB-'+[Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+          & candidate/gamestech-hu-native.exe hub-audit --root $env:GT_HUB_ROOT
+          $expected=if ($env:GAMESTECH_RELEASE_MODE -eq 'production') {0} else {33}
+          if ($LASTEXITCODE -ne $expected) { throw 'Candidate audit mismatch' }
+          if ($env:GAMESTECH_RELEASE_MODE -eq 'production') {
+            $pins=& candidate/gamestech-hu-native.exe update-config | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $pins.public_key_hex -ne $env:GAMESTECH_UPDATE_PUBLIC_KEY_HEX -or $pins.auth_origin -ne $env:GAMESTECH_UPDATE_AUTH_ORIGIN -or $pins.sequence -ne 3 -or $pins.version -ne $env:GAMESTECH_UPDATE_CURRENT_VERSION) {throw 'Native Windows compiled trust pins differ'}
+          }
+          $game=Join-Path $env:RUNNER_TEMP '7 Days To Die'
+          New-Item -ItemType Directory -Force (Join-Path $game 'Data/Config') | Out-Null
+          [IO.File]::WriteAllText((Join-Path $game 'Data/Config/Localization.csv'),"Key,english\nA,Hello\n".Replace('\n',"`n"))
+          [IO.File]::WriteAllBytes((Join-Path $game '7DaysToDie.exe'),[byte[]]@(1))
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File candidate/gamestech_worker_windows.ps1 -GameId 7dtd -Action install -Game $game
+          if ($LASTEXITCODE -ne 0) { throw 'Native 7DTD GUI route failed' }
+          if ((Get-FileHash (Join-Path $game 'Mods/zzz_GamesTech_7DTD_HU/Config/Localization.csv') -Algorithm SHA256).Hash.ToLowerInvariant() -ne '5f14ca403612d20662e6a183ab829b9e21e5efc1bc57f062a70d6f4d5283585f') { throw 'Native 7DTD payload mismatch' }
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File candidate/gamestech_worker_windows.ps1 -GameId 7dtd -Action restore -Game $game
+          if ($LASTEXITCODE -ne 0 -or (Test-Path (Join-Path $game 'Mods/zzz_GamesTech_7DTD_HU'))) { throw 'Native restore failed' }
+          & releases/r16.10.3/native-package/test_update_windows.ps1
+      - name: Collect exact linked third-party notices (build only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python releases/r16.10.3/native-package/collect_native_licenses.py releases/r16.10.3/native-rust/Cargo.toml candidate/THIRD_PARTY_NATIVE/"$RUNNER_OS" "$RUNNER_OS"
+      - name: Exact candidate SHA inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd candidate
+          find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum | sed 's@  \./@  @' > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt >/dev/null
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: r16103-INTERNAL-NOT-FOR-RELEASE-${{ runner.os }}
+          path: candidate/
+          compression-level: 0
+          retention-days: 7
+
+  assemble:
+    env:
+      GAMESTECH_RELEASE_MODE: production
+      GAMESTECH_UPDATE_CURRENT_SEQUENCE: '3'
+      GAMESTECH_UPDATE_CURRENT_VERSION: '2.0.34-r16.10-3-native-rust'
+      GAMESTECH_UPDATE_PUBLIC_KEY_HEX: ${{ vars.GAMESTECH_UPDATE_PUBLIC_KEY_HEX }}
+      GAMESTECH_UPDATE_AUTH_ORIGIN: ${{ vars.GAMESTECH_UPDATE_AUTH_ORIGIN }}
+      HUB_ARCHIVE_ROOT: GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX
+      HUB_ZIP: GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX.zip
+      HUB_ARCHIVE_ARTIFACT: r16103-PRODUCTION-CANDIDATE-NOT-PUBLISHED
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+          persist-credentials: false
+      - name: Confirm exact reviewed candidate checkout
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = '723a774d90e60c5eff96902defa3ddab188b1f5d'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: r16103-INTERNAL-NOT-FOR-RELEASE-Linux
+          path: assembled-linux
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: r16103-INTERNAL-NOT-FOR-RELEASE-Windows
+          path: assembled-windows
+      - name: Assemble one exact two-platform internal ZIP (no release)
+        run: |
+          set -euo pipefail
+          python3 releases/r16.10.3/native-package/assemble_internal.py assembled-linux assembled-windows "$HUB_ZIP"
+          sha256sum -c "$HUB_ZIP.sha256"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ env.HUB_ARCHIVE_ARTIFACT }}
+          path: |
+            ${{ env.HUB_ZIP }}
+            ${{ env.HUB_ZIP }}.sha256
+          compression-level: 0
+          retention-days: 7
+  exact-zip-clean-retest:
+    env:
+      GAMESTECH_RELEASE_MODE: production
+      GAMESTECH_UPDATE_CURRENT_SEQUENCE: '3'
+      GAMESTECH_UPDATE_CURRENT_VERSION: '2.0.34-r16.10-3-native-rust'
+      GAMESTECH_UPDATE_PUBLIC_KEY_HEX: ${{ vars.GAMESTECH_UPDATE_PUBLIC_KEY_HEX }}
+      GAMESTECH_UPDATE_AUTH_ORIGIN: ${{ vars.GAMESTECH_UPDATE_AUTH_ORIGIN }}
+      HUB_ARCHIVE_ROOT: GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX
+      HUB_ZIP: GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX.zip
+      HUB_ARCHIVE_ARTIFACT: r16103-PRODUCTION-CANDIDATE-NOT-PUBLISHED
+    needs: assemble
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+          persist-credentials: false
+      - name: Confirm exact reviewed candidate checkout
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = '723a774d90e60c5eff96902defa3ddab188b1f5d'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ env.HUB_ARCHIVE_ARTIFACT }}
+          path: exact
+      - name: Exact unified ZIP native Linux smoke with restricted OS-only runtime PATH
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd exact; sha256sum -c *.zip.sha256)
+          unzip -q exact/*.zip -d exact
+          export GT_HUB_ROOT="$(realpath exact/$HUB_ARCHIVE_ROOT)"
+          (cd "$GT_HUB_ROOT"; sha256sum -c SHA256SUMS.txt >/dev/null)
+          test -x "$GT_HUB_ROOT/gamestech-hu-native"; test -x "$GT_HUB_ROOT/KULON_TELEPITO/PlanetCrafter/START_LINUX.sh"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool x11-utils
+          clean="$(mktemp -d)"
+          for name in bash sh env dirname realpath readlink cat sleep mktemp rm grep head cut sha256sum mkdir touch xdotool xprop timeout sed systemctl; do ln -s "$(command -v "$name")" "$clean/$name"; done
+          export HOME="$(mktemp -d)" XDG_STATE_HOME="$(mktemp -d)" GAMESTECH_SCRAP_NO_WATCH=1
+          xvfb-run -a env PATH="$clean" bash -c '
+            set -euo pipefail
+            for name in python python3 rustc cargo go gcc dotnet; do ! command -v "$name" || exit 1; done
+            if [ "$GAMESTECH_RELEASE_MODE" = production ]; then "$GT_HUB_ROOT/gamestech-hu-native" hub-audit --root "$GT_HUB_ROOT"; fi
+            g="$(mktemp -d)/7 Days To Die"; mkdir -p "$g/Data/Config"; printf "Key,english\nA,Hello\n" > "$g/Data/Config/Localization.csv"; touch "$g/7DaysToDie.exe"
+            "$GT_HUB_ROOT/dispatch_linux.sh" install 7dtd "$g"
+            test "$(sha256sum "$g/Mods/zzz_GamesTech_7DTD_HU/Config/Localization.csv" | cut -d" " -f1)" = 5f14ca403612d20662e6a183ab829b9e21e5efc1bc57f062a70d6f4d5283585f
+            "$GT_HUB_ROOT/dispatch_linux.sh" restore 7dtd "$g"
+            bash releases/r16.10.3/native-package/test_scrap_watch_linux.sh
+            bash releases/r16.10.3/native-package/test_resolve_linux.sh
+            bash releases/r16.10.3/native-package/test_update_linux.sh
+          '
+          echo 'PASS exact unified ZIP native Linux runtime with no Python or developer tool PATH'
+      - name: Exact unified ZIP native Windows smoke with restricted OS-only runtime PATH
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $zip=Get-ChildItem exact/*.zip | Select-Object -First 1
+          $expected=(Get-Content (Get-ChildItem exact/*.zip.sha256).FullName -Raw).Split(' ')[0]
+          if ((Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {throw 'Unified ZIP SHA mismatch'}
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath exact
+          $env:GT_HUB_ROOT=(Resolve-Path (Join-Path 'exact' $env:HUB_ARCHIVE_ROOT)).Path
+          foreach($line in Get-Content (Join-Path $env:GT_HUB_ROOT 'SHA256SUMS.txt')) {
+            $pair=$line -split '  ',2
+            if ((Get-FileHash -LiteralPath (Join-Path $env:GT_HUB_ROOT $pair[1]) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $pair[0]) {throw 'Unified file SHA mismatch'}
+          }
+          $env:Path="$env:SystemRoot/System32;$env:SystemRoot;$env:SystemRoot/System32/WindowsPowerShell/v1.0"
+          foreach($name in @('python','python3','rustc','cargo','go','gcc','dotnet')) {if (Get-Command $name -ErrorAction SilentlyContinue) {throw "Developer/runtime tool unexpectedly reachable: $name"}}
+          $env:LOCALAPPDATA=Join-Path $env:RUNNER_TEMP ('GT-HUB-'+[Guid]::NewGuid().ToString('N'));New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+          $env:GAMESTECH_SCRAP_NO_WATCH='1'
+          if ($env:GAMESTECH_RELEASE_MODE -eq 'production') { & (Join-Path $env:GT_HUB_ROOT 'gamestech-hu-native.exe') hub-audit --root $env:GT_HUB_ROOT; if ($LASTEXITCODE -ne 0) {throw 'Production exact package audit failed'} }
+          $g=Join-Path $env:RUNNER_TEMP '7 Days To Die Exact';New-Item -ItemType Directory -Force (Join-Path $g 'Data/Config') | Out-Null
+          [IO.File]::WriteAllText((Join-Path $g 'Data/Config/Localization.csv'),"Key,english"+[char]10+"A,Hello"+[char]10);[IO.File]::WriteAllBytes((Join-Path $g '7DaysToDie.exe'),[byte[]]@(1))
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $env:GT_HUB_ROOT 'gamestech_worker_windows.ps1') -GameId 7dtd -Action install -Game $g
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash (Join-Path $g 'Mods/zzz_GamesTech_7DTD_HU/Config/Localization.csv') -Algorithm SHA256).Hash.ToLowerInvariant() -ne '5f14ca403612d20662e6a183ab829b9e21e5efc1bc57f062a70d6f4d5283585f') {throw 'Unified native translation install failed'}
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $env:GT_HUB_ROOT 'gamestech_worker_windows.ps1') -GameId 7dtd -Action restore -Game $g
+          if ($LASTEXITCODE -ne 0) {throw 'Unified native restore failed'}
+          & releases/r16.10.3/native-package/test_scrap_watch_windows.ps1
+          & releases/r16.10.3/native-package/test_resolve_windows.ps1
+          & releases/r16.10.3/native-package/test_update_windows.ps1
+          'PASS exact unified ZIP native Windows runtime with no Python or developer tool PATH'
+          exit 0
+
+  protected-staged-signer:
+    if: inputs.mode == 'staged-sign'
+    needs: [owner-preflight, native-tests, exact-zip-clean-retest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: hu-production-signer
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+          persist-credentials: false
+      - name: Confirm exact reviewed candidate checkout
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = '723a774d90e60c5eff96902defa3ddab188b1f5d'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: r16103-PRODUCTION-CANDIDATE-NOT-PUBLISHED
+          path: candidate
+      - name: Rehash exact tested archive before secret access
+        working-directory: candidate
+        run: sha256sum -c *.zip.sha256
+      - name: Sign exact tested manifest (staged; no publish API)
+        env:
+          GAMESTECH_RELEASE_MODE: production
+          GAMESTECH_UPDATE_PUBLIC_KEY_HEX: ${{ vars.GAMESTECH_UPDATE_PUBLIC_KEY_HEX }}
+          GAMESTECH_UPDATE_AUTH_ORIGIN: ${{ vars.GAMESTECH_UPDATE_AUTH_ORIGIN }}
+          GAMESTECH_UPDATE_CURRENT_SEQUENCE: '3'
+          GAMESTECH_UPDATE_CURRENT_VERSION: '2.0.34-r16.10-3-native-rust'
+          GAMESTECH_SIGNING_APPROVED: ${{ vars.GAMESTECH_SIGNING_APPROVED }}
+          GAMESTECH_SIGNING_ISSUED_AT: ${{ vars.GAMESTECH_SIGNING_ISSUED_AT }}
+          GAMESTECH_SIGNING_SEED_HEX: ${{ secrets.GAMESTECH_SIGNING_SEED_HEX }}
+        run: |
+          set -euo pipefail
+          set +x
+          python3 releases/r16.10.3/native-package/production_release.py sign candidate/GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX.zip staged-signed.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: r16103-STAGED-SIGNED-MANIFEST-NOT-PUBLISHED
+          path: staged-signed.json
+          retention-days: 7
+          if-no-files-found: error
+  verify-signed-with-actual-binaries:
+    needs: [protected-staged-signer, exact-zip-clean-retest]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: r16103-PRODUCTION-CANDIDATE-NOT-PUBLISHED
+          path: candidate
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: r16103-STAGED-SIGNED-MANIFEST-NOT-PUBLISHED
+          path: staged
+      - name: Verify signed archive through actual Linux compiled trust root
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          (cd candidate; sha256sum -c *.zip.sha256)
+          unzip -q candidate/*.zip -d candidate
+          root=candidate/GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX
+          "$root/gamestech-hu-native" release-verify --zip candidate/GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX.zip --manifest staged/staged-signed.json
+      - name: Verify signed archive through actual native Windows compiled trust root
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $zip=(Get-ChildItem candidate/*.zip).FullName
+          Expand-Archive -LiteralPath $zip -DestinationPath candidate
+          & candidate/GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX/gamestech-hu-native.exe release-verify --zip $zip --manifest staged/staged-signed.json
+          if ($LASTEXITCODE -ne 0) {throw 'Native Windows signed archive verify failed'}
