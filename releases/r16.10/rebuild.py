@@ -1,4 +1,4 @@
-import hashlib,json,sys,zipfile,copy
+import hashlib,json,sys,zipfile,copy,io
 from pathlib import Path
 src,dst=map(Path,sys.argv[1:3])
 here=Path(__file__).parent
@@ -126,10 +126,37 @@ $form.Add_FormClosing({param($sender,$eventArgs)
  version="2.0.34-r16.10-windows-responsive"
  for f in ("GamesTech_HU_Update_Linux.py","GamesTech_HU_Update_Windows.ps1"):
   changes[f]=old.read(root+f).replace(b"2.0.34-r16.6-preview",version.encode())
+ original_bundle=old.read(root+"bundle.zip")
+ assert sha(original_bundle)=="8eaf740f44964ea425a5f5a28231b91ab7b2e50ada32aef2fd199b6a549c89c6"
+ inner_buf=io.BytesIO()
+ with zipfile.ZipFile(io.BytesIO(original_bundle)) as src_inner:
+  with zipfile.ZipFile(inner_buf,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=6) as out_inner:
+   for item in src_inner.infolist():
+    data=src_inner.read(item)
+    if item.filename=="dune/backend_windows.ps1":
+     assert sha(data)=="24feb2aa4c852791f4e30d9ed9c27bd538a2fc9622106a533ab1a61b85f7b948"
+     needle=b"function Valid($g){Test-Path (Join-Path $g "
+     assert data.count(needle)==1
+     data=data.replace(needle,b"function Valid($g){Test-Path -LiteralPath (Join-Path $g ")
+     # The entire remainder, including build/depot/hash checks, is unchanged.
+     assert sha(data.replace(b"function Valid($g){Test-Path -LiteralPath (Join-Path $g ",needle))=="24feb2aa4c852791f4e30d9ed9c27bd538a2fc9622106a533ab1a61b85f7b948"
+     dune_backend_sha=sha(data)
+    out_inner.writestr(copy.copy(item),data)
+ new_bundle=inner_buf.getvalue()
+ with zipfile.ZipFile(io.BytesIO(original_bundle)) as a, zipfile.ZipFile(io.BytesIO(new_bundle)) as b:
+  assert b.testzip() is None
+  assert a.namelist()==b.namelist() and len(set(a.namelist()))==len(a.namelist())
+  changed_inner=[n for n in a.namelist() if sha(a.read(n))!=sha(b.read(n))]
+  assert changed_inner==["dune/backend_windows.ps1"],changed_inner
+  assert all(a.getinfo(n).external_attr==b.getinfo(n).external_attr for n in a.namelist())
+  print("UNCHANGED_INNER_MEMBERS",len(a.namelist())-1,"CHANGED_ONLY",changed_inner[0],"NEW_BACKEND_SHA",dune_backend_sha)
+ changes["bundle.zip"]=new_bundle
  m=json.loads(old.read(root+"release_manifest.json"))
+ m["local_bundle_sha256"]=sha(new_bundle)
+ m["r1610_dune_windows_literal_path"]={"changed_only":"dune/backend_windows.ps1","before_sha256":"24feb2aa4c852791f4e30d9ed9c27bd538a2fc9622106a533ab1a61b85f7b948","after_sha256":dune_backend_sha,"prior_bundle_sha256":sha(original_bundle),"new_bundle_sha256":sha(new_bundle),"payload_data_unchanged":True}
  m["version"]=version;m["windows_responsiveness"]="Main/core image decoding, worker launch, log and pipe reads run off GUI thread; cancellation for search; install is not forcibly terminated."
  changes["release_manifest.json"]=(json.dumps(m,ensure_ascii=False,indent=2)+"\n").encode()
- changes["R16.10_WINDOWS_RESPONSIVE_README_HU.txt"]=("Windows: R16.10 javítás. A fordítási csomag bájtra változatlan. Az automatikus felismerés második megnyomásra megszakítható. A telepítés alatt az ablak válaszképes marad, de nem szakítja meg a játékfájlok módosítását.\nA játékspecifikus buildvédelem változatlan.\n").encode()
+ changes["R16.10_WINDOWS_RESPONSIVE_README_HU.txt"]=("Windows: R16.10 javítás. A fordítási adatfájlok bájtra változatlanok. Dune Windows: a játékmappa ellenőrzése literális útvonalat használ. Az automatikus felismerés második megnyomásra megszakítható. A telepítés alatt az ablak válaszképes marad, de nem szakítja meg a játékfájlok módosítását.\nA játékspecifikus buildvédelem változatlan.\n").encode()
  with zipfile.ZipFile(dst,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=6) as out:
   for i in old.infolist():
    if i.filename==root+"source/ResponsiveHub.cs":raise RuntimeError("unexpected existing helper")
@@ -138,11 +165,11 @@ $form.Add_FormClosing({param($sender,$eventArgs)
    entry=zipfile.ZipInfo(newroot+rel,date_time=(2026,12,22,0,0,0));entry.compress_type=zipfile.ZIP_DEFLATED;entry.external_attr=0o100644<<16;out.writestr(entry,data,compresslevel=6)
  with zipfile.ZipFile(dst) as new:
   assert new.testzip() is None
-  assert sha(new.read(newroot+"bundle.zip"))=="8eaf740f44964ea425a5f5a28231b91ab7b2e50ada32aef2fd199b6a549c89c6"
-  allowed={"GamesTech_HU_Windows_UI.ps1","gamestech_worker_windows.ps1","gamestech_guarded_windows.ps1","GamesTech_HU_Update_Linux.py","GamesTech_HU_Update_Windows.ps1","release_manifest.json"}
+  assert sha(new.read(newroot+"bundle.zip"))==sha(new_bundle)
+  allowed={"GamesTech_HU_Windows_UI.ps1","gamestech_worker_windows.ps1","gamestech_guarded_windows.ps1","GamesTech_HU_Update_Linux.py","GamesTech_HU_Update_Windows.ps1","release_manifest.json","bundle.zip"}
   actual={i.filename[len(root):] for i in old.infolist() if sha(old.read(i))!=sha(new.read(newroot+i.filename[len(root):]))}
   assert actual==allowed,actual
   for i in old.infolist():
    assert i.external_attr==new.getinfo(newroot+i.filename[len(root):]).external_attr
-  print("UNCHANGED_PAYLOAD_AND_LINUX_NATIVE_LAUNCHERS",len(old.infolist())-len(actual))
+  print("UNCHANGED_OUTER_MEMBERS_INCLUDING_LINUX_NATIVE_LAUNCHERS",len(old.infolist())-len(actual))
  print("CANDIDATE_SHA256",sha(dst.read_bytes()))

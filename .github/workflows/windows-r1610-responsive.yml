@@ -114,6 +114,6 @@ jobs:
           if gh release view gamestech-hu-r16.10 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "R16.10 already exists; refusing overwrite"; exit 1
           fi
-          printf 'R16.10: Windows HUB válaszképességi javítása. Az eredeti R16.9.2 kiadás és a fordítási bundle változatlan. Natív Windows indítás/felismerés/buildvédelem és célzott lassú keresés, valamint Linux GUI indítás ellenőrizve. Tényleges játékbeli teszt nem történt.\n\nSHA-256: %s\n' "$sha" > notes.txt
+          printf 'R16.10: Windows HUB válaszképességi javítása. Az eredeti R16.9.2 kiadás és valamennyi fordítási adatfájl változatlan; a Dune Windows útvonal-ellenőrző scriptje literális útvonalakat kezel. Natív Windows indítás/felismerés/buildvédelem és célzott lassú keresés, valamint Linux GUI indítás ellenőrizve. Tényleges játékbeli teszt nem történt.\n\nSHA-256: %s\n' "$sha" > notes.txt
           gh release create gamestech-hu-r16.10 "$file" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'GamesTech HU Professional HUB R16.10 – Windows javítás' --notes-file notes.txt --latest
           gh release view gamestech-hu-r16.10 --repo "$GITHUB_REPOSITORY" --json assets,url
