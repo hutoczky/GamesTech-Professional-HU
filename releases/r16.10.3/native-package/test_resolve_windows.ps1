@@ -41,4 +41,5 @@ try{
  'PASS unchanged native BeamNG actual user-folder overlay and exact original restore'
  & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $env:GT_HUB_ROOT 'gamestech_worker_windows.ps1') -GameId aion2 -Action install -Game (Join-Path $base 'aion2 fixture') 2>$null
  if ($LASTEXITCODE -eq 0){throw 'Intentional AION2 lock removed'}
+ $global:LASTEXITCODE=0
 } finally {Remove-Item -LiteralPath $base -Recurse -Force}

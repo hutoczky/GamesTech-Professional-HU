@@ -26,10 +26,12 @@ def scan(root):
 def main(linux,windows,out):
     l=scan(linux);w=scan(windows)
     if not LIN.issubset(l) or not WIN.issubset(w) or WIN.intersection(l) or LIN.intersection(w):raise ValueError("Missing or unexpected platform binaries")
-    if set(l)-LIN!=set(w)-WIN:raise ValueError("Different common candidate data trees")
-    for n in set(l)-LIN:
+    ll={n for n in l if n.startswith("THIRD_PARTY_NATIVE/Linux/")};wl={n for n in w if n.startswith("THIRD_PARTY_NATIVE/Windows/")}
+    if not ll or not wl or any(n.startswith("THIRD_PARTY_NATIVE/Windows/") for n in l) or any(n.startswith("THIRD_PARTY_NATIVE/Linux/") for n in w):raise ValueError("Native platform license inventory missing")
+    if set(l)-LIN-ll!=set(w)-WIN-wl:raise ValueError("Different common candidate data trees")
+    for n in set(l)-LIN-ll:
         if hashfile(l[n])!=hashfile(w[n]):raise ValueError("Common platform payload mismatch: "+n)
-    combined=dict(l);combined.update({k:w[k] for k in WIN})
+    combined=dict(l);combined.update({k:w[k] for k in WIN|wl})
     if hashfile(combined["GamesTech_HU_DUPLA_KATT_LINUX"])!=hashfile(combined["GamesTech_HU_Professional_Hub_V2.0.34_Linux"]):raise ValueError("Linux alias differs")
     if hashfile(combined["GamesTech_HU_DUPLA_KATT_WINDOWS.exe"])!=hashfile(combined["GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe"]):raise ValueError("Windows alias differs")
     manifest=json.loads(combined["release_manifest.json"].read_text(encoding="utf-8"))

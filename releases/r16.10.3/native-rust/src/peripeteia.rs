@@ -93,7 +93,7 @@ fn plan(g:&Path,c:&Path)->Result<Plan>{
     for s in OLD{if f::checked_path(g,Path::new(s))?.is_file(){p.insert(s.into(),None);}}
     p.insert(STATIC.into(),Some(exact(c,"Data/GamesTech_Peripeteia_HU_Static_v1.3.txt","1c22d4e0ec8e510861f61f3c775d9c1ab51f6e44e91b9c4f49a6b01d3138a51b")?));
     p.insert(CONFIG.into(),Some(exact(c,"Data/AutoTranslatorConfig.ini","0d7cea58da45ced4cc0d94132608d0a83b3e6615fe56918acb7a1fb175469d7a")?));
-    p.insert(LAUNCH.into(),Some(LAUNCH_BYTES.as_bytes().to_vec()));Ok(p)
+    #[cfg(unix)] {p.insert(LAUNCH.into(),Some(LAUNCH_BYTES.as_bytes().to_vec()));}Ok(p)
 }
 fn diagnostics(g:&Path)->Result<()>{
     for s in ["Peripeteia.exe","winhttp.dll",PLUGIN,STATIC,BRUTE,CONFIG]{let p=f::checked_path(g,Path::new(s))?;if !p.is_file(){bail!("Hiányzó Peripeteia összetevő: {s}")}}
@@ -112,6 +112,25 @@ fn index(st:&Path)->Result<BTreeMap<String,bool>>{index_named(st,"managed.tsv")}
 fn backup(st:&Path,rel:&str,existed:bool)->Result<Option<Vec<u8>>>{
     let p=f::checked_path(&st.join("Backup"),Path::new(rel))?;
     if existed{Ok(Some(f::snapshot(&p)?.context("Hiányzó eredeti Peripeteia mentés")?))}else{Ok(None)}
+}
+fn legacy_expected()->Result<BTreeMap<String,Option<String>>>{
+    let raw:BTreeMap<String,String>=serde_json::from_str(include_str!("peripeteia_legacy_hashes.json"))?;
+    if raw.len()!=260{bail!("Hiányos Peripeteia örökölt függőségi hashlista")}
+    let mut m=BTreeMap::new();for(k,v)in raw{m.insert(safe_rel(&k)?,Some(v));}
+    m.insert(STATIC.into(),Some("1c22d4e0ec8e510861f61f3c775d9c1ab51f6e44e91b9c4f49a6b01d3138a51b".into()));
+    m.insert(CONFIG.into(),Some("0d7cea58da45ced4cc0d94132608d0a83b3e6615fe56918acb7a1fb175469d7a".into()));
+    m.insert(LAUNCH.into(),Some(f::sha_bytes(LAUNCH_BYTES.as_bytes())));
+    for n in OLD{m.insert(n.into(),None);}Ok(m)
+}
+fn verify_legacy(g:&Path,st:&Path,old:&BTreeMap<String,bool>)->Result<()>{
+    let expected=legacy_expected()?;
+    for (n,existed)in old{
+        let d=f::checked_path(g,Path::new(n))?;let actual=current(&d)?;
+        let original=backup(st,n,*existed)?.as_ref().map(|b|f::sha_bytes(b));
+        let known=expected.get(n).context(format!("Ismeretlen örökölt Peripeteia fájl: {n}"))?;
+        if actual!=*known&&actual!=original{bail!("Örökölt Peripeteia fájl külső módosítást tartalmaz: {n}; mentés megőrizve.")}
+    }
+    Ok(())
 }
 fn retire_restored_backup(st:&Path,g:&Path)->Result<()>{
     let old=index_named(st,"managed-restored.tsv")?;let backup_root=st.join("Backup");
@@ -135,6 +154,7 @@ fn run_inner(action:&str,g:&Path,c:&Path,st:&Path)->Result<()>{
     let old=index(st)?;let native:Option<Installed>=if state.exists(){Some(serde_json::from_slice(&fs::read(&state)?)?)}else{None};
     if native.as_ref().is_some_and(|x|x.schema!=1){bail!("Érvénytelen Peripeteia natív mentés")}
     if action=="diagnostics"||action=="diag"{return diagnostics(g)}
+    if native.is_none()&&!old.is_empty(){verify_legacy(g,st,&old)?;}
     let mut paths:BTreeSet<String>=old.keys().cloned().collect();
     if let Some(i)=&native{for(k,h)in &i.paths{let p=f::checked_path(g,Path::new(&safe_rel(k)?))?;if current(&p)?!=*h{bail!("Peripeteia fájl külső módosítást tartalmaz: {k}. Mentés megőrizve.")}}}
     if action=="install"{
@@ -162,9 +182,7 @@ fn run_inner(action:&str,g:&Path,c:&Path,st:&Path)->Result<()>{
         diagnostics(g)?;println!("[OK] Fordítás telepítve");Ok(())
     }else if action=="restore"||action=="uninstall"{
         if old.is_empty(){println!("[INFO] Nincs visszaállítási állapot.");return Ok(())}
-        // Retain legacy backups; without installed hashes, refuse automatic deletion of changed
-        // legacy entries and direct the user to the existing safely preserved rollback.
-        if native.is_none(){bail!("Régi Peripeteia telepítés: nincs ellenőrizhető telepített fájlhash. Eredeti mentés változatlanul megőrizve.")}
+        // Legacy current paths were verified against pinned archive hashes above.
         let mut values=vec![];for rel in &paths{values.push(backup(st,rel,*old.get(rel).context("Hiányzó eredeti mentés jelölés")?)?);}
         values.push(None);f::atomic_write(&txpaths,&serde_json::to_vec(&paths)?)?;
         f::transact(st,&targets(g,&paths,&state)?,&values)?;f::remove_file_safe(&txpaths)?;
@@ -207,6 +225,26 @@ pub fn run(action:&str,game:PathBuf,component:PathBuf)->Result<()>{
         let t=tempfile::tempdir().unwrap();let p=t.path().join("xunity.zip");
         fetch(XU_URL,XU_SHA,&p).unwrap();assert_eq!(f::sha_file(&p).unwrap(),XU_SHA);
         assert!(zip_plan(&p,false).unwrap().contains_key(PLUGIN));
+    }
+    #[test]fn exact_legacy_restore_and_foreign_change_guard(){
+        let Some(c)=std::env::var_os("GT_NATIVE_FIXTURE_PERIPETEIA")else{return};
+        if std::env::var_os("GT_BEPINEX_ZIP").is_none(){return}
+        let c=PathBuf::from(c);let t=tempfile::tempdir().unwrap();let g=t.path().join("game");let st=t.path().join("state");
+        fs::create_dir_all(g.join("Peripeteia_Data")).unwrap();fs::write(g.join("Peripeteia.exe"),b"fixture").unwrap();
+        fs::create_dir_all(g.join("BepInEx/config")).unwrap();fs::write(g.join(CONFIG),b"original config").unwrap();
+        // Confirm exact compiled legacy hash inventory against the three authentic archives.
+        let expected=legacy_expected().unwrap();
+        for (env,brute) in [("GT_BEPINEX_ZIP",false),("GT_XUNITY_ZIP",false),("GT_BRUTEFORCE_ZIP",true)]{
+            let zip=PathBuf::from(std::env::var_os(env).unwrap());
+            for(n,b)in zip_plan(&zip,brute).unwrap(){assert_eq!(expected[&n],b.as_ref().map(|v|f::sha_bytes(v)),"{n}")}
+        }
+        run_inner("install",&g,&c,&st).unwrap();
+        fs::remove_file(st.join("native-installed.json")).unwrap(); // historical state lacks native hashes
+        let config=fs::read(g.join(CONFIG)).unwrap();fs::write(g.join(CONFIG),b"foreign mod change").unwrap();
+        assert!(run_inner("restore",&g,&c,&st).is_err());assert_eq!(fs::read(g.join(CONFIG)).unwrap(),b"foreign mod change");
+        assert!(st.join("managed.tsv").is_file());fs::write(g.join(CONFIG),config).unwrap();
+        run_inner("restore",&g,&c,&st).unwrap();assert_eq!(fs::read(g.join(CONFIG)).unwrap(),b"original config");
+        assert!(!g.join("dotnet/coreclr.dll").exists());assert!(st.join("Backup").is_dir());
     }
     #[test]fn archive_guard(){for p in ["../bad","BepInEx/../game","C:/other","Peripeteia.exe","BepInEx\\x","BepInEx/./x"]{assert!(safe_rel(p).is_err(),"{p}")}assert!(safe_rel(PLUGIN).is_ok());assert!(safe_rel("dotnet/coreclr.dll").is_ok())}
     #[test]fn legacy_index_and_original_restore(){let t=tempfile::tempdir().unwrap();let st=t.path().join("state");fs::create_dir_all(st.join("Backup/BepInEx/config")).unwrap();fs::write(st.join("managed.tsv"),"BepInEx\\config\\a.ini\t1\nwinhttp.dll\t0\n").unwrap();fs::write(st.join("Backup/BepInEx/config/a.ini"),b"original").unwrap();let m=index(&st).unwrap();assert_eq!(backup(&st,"BepInEx/config/a.ini",m["BepInEx/config/a.ini"]).unwrap(),Some(b"original".to_vec()));assert_eq!(backup(&st,"winhttp.dll",m["winhttp.dll"]).unwrap(),None)}

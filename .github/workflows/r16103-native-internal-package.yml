@@ -82,7 +82,7 @@ jobs:
           foreach($exe in @('candidate/gamestech-hu-native.exe','candidate/GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe')) {
             $deps=& $dump.FullName /DEPENDENTS $exe | Out-String
             $deps
-            if ($LASTEXITCODE -ne 0 -or $deps -match '(?i)python\d*\.dll|vcruntime\d+\.dll|msvcp\d+\.dll') {throw 'Unexpected separate runtime dependency'}
+            if ($LASTEXITCODE -ne 0 -or $deps -match '(?i)python\d*\.dll|vcruntime[0-9_]+\.dll|msvcp[0-9_]+\.dll') {throw 'Unexpected separate runtime dependency'}
           }
       - name: Actual Linux package dispatch and graphical update-button check
         if: runner.os == 'Linux'
@@ -127,6 +127,11 @@ jobs:
           & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File candidate/gamestech_worker_windows.ps1 -GameId 7dtd -Action restore -Game $game
           if ($LASTEXITCODE -ne 0 -or (Test-Path (Join-Path $game 'Mods/zzz_GamesTech_7DTD_HU'))) { throw 'Native restore failed' }
           & releases/r16.10.3/native-package/test_update_windows.ps1
+      - name: Collect exact linked third-party notices (build only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python releases/r16.10.3/native-package/collect_native_licenses.py releases/r16.10.3/native-rust/Cargo.toml candidate/THIRD_PARTY_NATIVE/"$RUNNER_OS" "$RUNNER_OS"
       - name: Exact candidate SHA inventory
         shell: bash
         run: |
@@ -237,3 +242,4 @@ jobs:
           & releases/r16.10.3/native-package/test_resolve_windows.ps1
           & releases/r16.10.3/native-package/test_update_windows.ps1
           'PASS exact unified ZIP native Windows runtime with no Python or developer tool PATH'
+          exit 0
