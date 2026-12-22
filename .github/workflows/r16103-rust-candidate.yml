@@ -28,6 +28,21 @@ jobs:
         run: |
           rustc --version
           cargo --version
+      - name: Download exact stable fixture package (read-only, no publication)
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 4 --connect-timeout 20 --max-time 240 'https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.2-dune-16051/GamesTech_HU_Professional_HUB_R16.10.2_DUNE_1.6.05.1_WINDOWS_LINUX.zip' -o stable-fixture.zip
+          echo '4e36dcfd1c28a3c14cc303171722768bb6e1f05ec40c3a63fb5772e656d21875  stable-fixture.zip' | sha256sum -c
+          unzip -p stable-fixture.zip '*/bundle.zip' > fixture-bundle.zip
+          mkdir fixture-components
+          unzip -q fixture-bundle.zip 'nomad/*' 'mainseq/*' '7dtd/*' 'peripeteia/*' -d fixture-components
+          rm stable-fixture.zip fixture-bundle.zip
+          for pair in NOMAD:nomad MAINSEQ:mainseq 7DTD:7dtd PERIPETEIA:peripeteia; do
+            d="$(pwd)/fixture-components/${pair#*:}"
+            if [ "$RUNNER_OS" = Windows ]; then d="$(cygpath -w "$d")"; fi
+            echo "GT_NATIVE_FIXTURE_${pair%%:*}=$d" >> "$GITHUB_ENV"
+          done
       - name: Cross-platform safety and transaction fixtures
         run: cargo test --all-targets -- --nocapture
       - name: Build standalone internal native runtime (not a release)

@@ -155,5 +155,9 @@ pub fn run(action:&str,game:PathBuf,component:PathBuf)->Result<()>{
         let pool=b.len() as i64;b[17..25].copy_from_slice(&pool.to_le_bytes());b.extend_from_slice(&1i32.to_le_bytes());encode("English",&mut b);b.extend_from_slice(&1i32.to_le_bytes());b
     }
     #[test]fn locres_and_real_pak_roundtrip(){let original=blob();let c=vec![Record{namespace:"ns".into(),key:"key".into(),source_hash:42,en:"English".into(),hu:"Árvíztűrő".into()}];let(hu,m,t)=merge(&original,&c,1,1).unwrap();assert_eq!((m,t),(1,1));assert_eq!(parse(&hu).unwrap().table[0].0,"Árvíztűrő");let p=pack_locres(&hu).unwrap();let temp=tempfile::tempdir().unwrap();let path=temp.path().join(MOD);fs::write(&path,p).unwrap();assert_eq!(get_locres(&path).unwrap(),hu);}
+    #[test]fn exact_bundled_locres_native_pak(){
+        let Some(c)=std::env::var_os("GT_NATIVE_FIXTURE_MAINSEQ")else{return};let c=PathBuf::from(c);let ca=catalog(&c).unwrap();assert_eq!(ca.records.len(),1439);let b=fs::read(c.join("MainSequence_Game_en_HU.locres")).unwrap();assert_eq!(f::sha_bytes(&b),"5cf359a1700c8da6d19dbd66844eab5acd65f94c4772748b5cb085cf1c9dd642");
+        let p=parse(&b).unwrap();assert_eq!(p.rows.len(),1439);let packed=pack_locres(&b).unwrap();let temp=tempfile::tempdir().unwrap();let path=temp.path().join(MOD);fs::write(&path,packed).unwrap();assert_eq!(get_locres(&path).unwrap(),b);
+    }
     #[test]fn wrong_source_forbidden(){let mut b=blob();let c=vec![Record{namespace:"ns".into(),key:"key".into(),source_hash:43,en:"English".into(),hu:"Más".into()}];assert!(merge(&b,&c,1,1).is_err());b.truncate(10);assert!(parse(&b).is_err());}
 }

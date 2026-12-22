@@ -21,6 +21,8 @@ The exact current released ZIP is 202742573 bytes, SHA-256 `4e36dcfd1c28a3c14cc3
  
 - Main Sequence Demo: in-process native Rust repak v0.2.3 pinned exact commit e215472c51db69328b1ce77be2db24d24c1d646b; no external repak process or runtime Python. LocRes v3 parse/merge exact namespace/key/source hash, unchanged English fallback, shared index conflict block, strict readback, original PAK unchanged, exact owned overlay-and-sidecars transaction and restoration, real PAK roundtrip fixture. Actual game runtime loading remains independently required.
 
+- Nomad Drive: exact shipped UnityFS v8 + serialized-file v22 type-tree layout, native LZ4 decoding/packing with original CRC test, parse 31 MonoBehaviour tables and all 1307 record IDs and English text, rewrite aligned UTF-8 fields, preserve all metadata and non-language object bytes, rebuild object offsets, verify all Hungarian strings independently on native readback, modify only exact Addressables CRC+size fields, retain original catalog.hash and legacy backup/marker structure. Both current-package exact tests and actual in-game proof required; no production dispatch.
+
 ## Signed updater (internal safety fixtures only)
 Pinned Ed25519 verification, bounded HTTPS redirects/download, replay and downgrade protection, exact signed size/digest, safe ZIP extraction and complete manifest hashes, journaled side-by-side swap/rollback; includes real signed ZIP + tamper fixtures. Internal update command fails closed before production promotion: actual GUI handoff, health token, authenticated route and secure production signing key still required. No private signing keys are stored in the repository.
 

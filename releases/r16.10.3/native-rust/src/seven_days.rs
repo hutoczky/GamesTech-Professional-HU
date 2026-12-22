@@ -143,5 +143,10 @@ pub fn run(action:&str,game:PathBuf,component:PathBuf)->Result<()> {
 #[cfg(test)]mod tests{
     use super::*;
     #[test]fn csv_bom_quoted_newline_delta(){let cur=parse_csv(b"\xef\xbb\xbfKey,english,NoTranslate\nA,\"Hello,\nworld\",x\nB,new,\n").unwrap();let base=BTreeMap::from([("A".into(),"Hello,\nworld".into()),("C".into(),"old".into())]);assert_eq!(delta(&cur,&base),(vec![1],1,0));assert!(parse_csv(b"Key,english\nA,a\nA,b\n").is_err());}
+    #[test]fn exact_bundled_payload_install_restore(){
+        let Some(c)=std::env::var_os("GT_NATIVE_FIXTURE_7DTD")else{return};let c=PathBuf::from(c);let temp=tempfile::tempdir().unwrap();let game=temp.path().join("7 Days To Die");let source=game.join("Data/Config/Localization.csv");fs::create_dir_all(source.parent().unwrap()).unwrap();fs::write(&source,b"Key,english\nA,hello\n").unwrap();let other=game.join("Mods/other/file");fs::create_dir_all(other.parent().unwrap()).unwrap();fs::write(&other,b"other mod").unwrap();let state=temp.path().join("state");
+        run_inner("install",&game,&c,&state).unwrap();let m=game.join("Mods").join(NAME);assert_eq!(f::sha_file(&m.join(FILES[1])).unwrap(),CSV_HASH);assert_eq!(f::sha_file(&m.join(FILES[0])).unwrap(),XML_HASH);run_inner("install",&game,&c,&state).unwrap();
+        fs::write(m.join("foreign"),b"keep").unwrap();assert!(run_inner("restore",&game,&c,&state).is_err());assert!(m.join("foreign").exists());fs::remove_file(m.join("foreign")).unwrap();run_inner("restore",&game,&c,&state).unwrap();assert!(!m.exists());assert_eq!(fs::read(other).unwrap(),b"other mod");assert_eq!(fs::read(source).unwrap(),b"Key,english\nA,hello\n");
+    }
     #[test]fn token_preservation(){let re=regex::Regex::new(r"\{[^{}]+\}|%[sd]").unwrap();assert_eq!(protected_tokens("A {0} %s",&re),protected_tokens("%s B {0}",&re));}
 }
