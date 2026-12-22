@@ -30,6 +30,8 @@ The exact current released ZIP is 202742573 bytes, SHA-256 `4e36dcfd1c28a3c14cc3
  
 - Scrap Mechanic: exact 4159-row offline memory, majority/last duplicate handling, technical placeholders/JSONC/TXT/HTML structure, existing learned local memory, exact Steam build/depot-specific Smart fix, Polish conflict protection, settings + cache and build-aware original backup/state, transaction streaming, native auto-repair monitor and Steam launch replacing old Python scheduled path. Exact 4159-row data and synthetic install/foreign Polish/restore fixtures. Real game source parity, existing watcher actual native migration test, optional old separate session-safe/local-AI utility and player runtime proof still required. 
    
+- Bundled standalone Planet Crafter: native SerializedFile v22 textasset parse, exact original and Hungarian script SHA, verified 2,254,500-byte reference payload and pinned database, compare only English column/key/placeholder/tag unchanged, stream exact nonlocalization bytes and update serialized object offsets, legacy backup metadata and transactional restore. Real resources.assets proof required; separate graphical wrapper still needs native integration.
+ 
 ## Signed updater (internal safety fixtures only)
 Pinned Ed25519 verification, bounded HTTPS redirects/download, replay and downgrade protection, exact signed size/digest, safe ZIP extraction and complete manifest hashes, journaled side-by-side swap/rollback; includes real signed ZIP + tamper fixtures. Internal update command fails closed before production promotion: actual GUI handoff, health token, authenticated route and secure production signing key still required. No private signing keys are stored in the repository.
 

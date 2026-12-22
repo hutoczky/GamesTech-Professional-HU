@@ -38,8 +38,11 @@ jobs:
           unzip -p stable-fixture.zip '*/bundle.zip' > fixture-bundle.zip
           mkdir fixture-components
           unzip -q fixture-bundle.zip 'nomad/*' 'mainseq/*' '7dtd/*' 'peripeteia/*' 'starfield/*' 'myst4/*' 'myst5/*' 'subtlc/Payload/TheLastCaretaker/*' 'scrap/data/*' -d fixture-components
-          rm stable-fixture.zip fixture-bundle.zip
-          for pair in NOMAD:nomad MAINSEQ:mainseq 7DTD:7dtd PERIPETEIA:peripeteia STARFIELD:starfield MYST4:myst4 MYST5:myst5 TLC:subtlc SCRAP:scrap; do
+          unzip -p stable-fixture.zip '*/KULON_TELEPITO/*.zip' > fixture-planet.zip
+          mkdir -p fixture-components/planet
+          unzip -q -j fixture-planet.zip '*/data/*' -d fixture-components/planet/data
+          rm stable-fixture.zip fixture-bundle.zip fixture-planet.zip
+          for pair in NOMAD:nomad MAINSEQ:mainseq 7DTD:7dtd PERIPETEIA:peripeteia STARFIELD:starfield MYST4:myst4 MYST5:myst5 TLC:subtlc SCRAP:scrap PLANET:planet; do
             d="$(pwd)/fixture-components/${pair#*:}"
             if [ "$RUNNER_OS" = Windows ]; then d="$(cygpath -w "$d")"; fi
             echo "GT_NATIVE_FIXTURE_${pair%%:*}=$d" >> "$GITHUB_ENV"
@@ -58,6 +61,115 @@ jobs:
             $entry = @($outer.Entries | Where-Object { $_.FullName.EndsWith('/bundle.zip') })
             if ($entry.Count -ne 1) { throw 'Fixture nested bundle missing' }
             [IO.Compression.ZipFileExtensions]::ExtractToFile($entry[0],(Join-Path $PWD 'fixture-bundle.zip'),$false)
+            $planet = @($outer.Entries | Where-Object { $_.FullName -match '/KULON_TELEPITO/[^/]+\.zip
+          } finally { $outer.Dispose() }
+          $inner = [IO.Compression.ZipFile]::OpenRead((Join-Path $PWD 'fixture-bundle.zip'))
+          $root = Join-Path $PWD 'fixture-components'
+          $groups = @('nomad','mainseq','7dtd','peripeteia','starfield','myst4','myst5','subtlc','scrap')
+          try {
+            foreach ($e in $inner.Entries) {
+              if ($e.Name -eq '' -or $e.FullName.Split('/')[0] -notin $groups) { continue }
+              if ($e.FullName.Split('/') -contains '..' -or $e.FullName.Contains('\') -or $e.FullName.Contains(':')) { throw 'Unsafe fixture entry' }
+              $dest = Join-Path $root ($e.FullName.Replace('/','\'))
+              New-Item -ItemType Directory -Force (Split-Path $dest -Parent) | Out-Null
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($e,$dest,$false)
+            }
+          } finally { $inner.Dispose() }
+          $planet = [IO.Compression.ZipFile]::OpenRead((Join-Path $PWD 'fixture-planet.zip'))
+          try {
+            $destdir = Join-Path $root 'planet/data'
+            New-Item -ItemType Directory -Force $destdir | Out-Null
+            foreach($e in $planet.Entries) { if ($e.Name -and $e.FullName -match '/data/[^/]+
+          foreach ($group in $groups) { $variable = if ($group -eq "subtlc") { "TLC" } else { $group.ToUpperInvariant() }; "GT_NATIVE_FIXTURE_$variable=$(Join-Path $root $group)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append }
+      - name: Cross-platform safety and transaction fixtures
+        run: cargo test --all-targets -- --nocapture
+      - name: Build standalone internal native runtime (not a release)
+        run: cargo build --release
+      - name: Linux executable check
+        if: runner.os == 'Linux'
+        run: |
+          file target/release/gamestech-hu-native
+          ldd target/release/gamestech-hu-native
+          target/release/gamestech-hu-native --version
+      - name: Windows executable check
+        if: runner.os == 'Windows'
+        run: .\target\release\gamestech-hu-native.exe --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r16103-rust-internal-${{ runner.os }}
+          path: |
+            releases/r16.10.3/native-rust/Cargo.lock
+            releases/r16.10.3/native-rust/target/release/gamestech-hu-native
+            releases/r16.10.3/native-rust/target/release/gamestech-hu-native.exe
+          if-no-files-found: error
+ })
+            if ($planet.Count -ne 1) { throw 'Fixture Planet package missing' }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($planet[0],(Join-Path $PWD 'fixture-planet.zip'),$false)
+          } finally { $outer.Dispose() }
+          $inner = [IO.Compression.ZipFile]::OpenRead((Join-Path $PWD 'fixture-bundle.zip'))
+          $root = Join-Path $PWD 'fixture-components'
+          $groups = @('nomad','mainseq','7dtd','peripeteia','starfield','myst4','myst5','subtlc','scrap')
+          try {
+            foreach ($e in $inner.Entries) {
+              if ($e.Name -eq '' -or $e.FullName.Split('/')[0] -notin $groups) { continue }
+              if ($e.FullName.Split('/') -contains '..' -or $e.FullName.Contains('\') -or $e.FullName.Contains(':')) { throw 'Unsafe fixture entry' }
+              $dest = Join-Path $root ($e.FullName.Replace('/','\'))
+              New-Item -ItemType Directory -Force (Split-Path $dest -Parent) | Out-Null
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($e,$dest,$false)
+            }
+          } finally { $inner.Dispose() }
+          Remove-Item stable-fixture.zip,fixture-bundle.zip
+          foreach ($group in $groups) { $variable = if ($group -eq "subtlc") { "TLC" } else { $group.ToUpperInvariant() }; "GT_NATIVE_FIXTURE_$variable=$(Join-Path $root $group)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append }
+      - name: Cross-platform safety and transaction fixtures
+        run: cargo test --all-targets -- --nocapture
+      - name: Build standalone internal native runtime (not a release)
+        run: cargo build --release
+      - name: Linux executable check
+        if: runner.os == 'Linux'
+        run: |
+          file target/release/gamestech-hu-native
+          ldd target/release/gamestech-hu-native
+          target/release/gamestech-hu-native --version
+      - name: Windows executable check
+        if: runner.os == 'Windows'
+        run: .\target\release\gamestech-hu-native.exe --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r16103-rust-internal-${{ runner.os }}
+          path: |
+            releases/r16.10.3/native-rust/Cargo.lock
+            releases/r16.10.3/native-rust/target/release/gamestech-hu-native
+            releases/r16.10.3/native-rust/target/release/gamestech-hu-native.exe
+          if-no-files-found: error
+) { [IO.Compression.ZipFileExtensions]::ExtractToFile($e,(Join-Path $destdir $e.Name),$false) } }
+          } finally { $planet.Dispose() }
+          "GT_NATIVE_FIXTURE_PLANET=$(Join-Path $root 'planet')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Remove-Item stable-fixture.zip,fixture-bundle.zip,fixture-planet.zip
+          foreach ($group in $groups) { $variable = if ($group -eq "subtlc") { "TLC" } else { $group.ToUpperInvariant() }; "GT_NATIVE_FIXTURE_$variable=$(Join-Path $root $group)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append }
+      - name: Cross-platform safety and transaction fixtures
+        run: cargo test --all-targets -- --nocapture
+      - name: Build standalone internal native runtime (not a release)
+        run: cargo build --release
+      - name: Linux executable check
+        if: runner.os == 'Linux'
+        run: |
+          file target/release/gamestech-hu-native
+          ldd target/release/gamestech-hu-native
+          target/release/gamestech-hu-native --version
+      - name: Windows executable check
+        if: runner.os == 'Windows'
+        run: .\target\release\gamestech-hu-native.exe --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r16103-rust-internal-${{ runner.os }}
+          path: |
+            releases/r16.10.3/native-rust/Cargo.lock
+            releases/r16.10.3/native-rust/target/release/gamestech-hu-native
+            releases/r16.10.3/native-rust/target/release/gamestech-hu-native.exe
+          if-no-files-found: error
+ })
+            if ($planet.Count -ne 1) { throw 'Fixture Planet package missing' }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($planet[0],(Join-Path $PWD 'fixture-planet.zip'),$false)
           } finally { $outer.Dispose() }
           $inner = [IO.Compression.ZipFile]::OpenRead((Join-Path $PWD 'fixture-bundle.zip'))
           $root = Join-Path $PWD 'fixture-components'

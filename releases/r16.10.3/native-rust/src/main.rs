@@ -17,6 +17,7 @@ mod tlc;
 mod scrap;
 mod scrap_text;
 mod scrap_watch;
+mod planet;
 use anyhow::{bail, Context, Result};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,11 +31,11 @@ fn run() -> Result<i32> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("--version") => { println!("GamesTech HU Rust migration candidate R16.10.3 (internal)"); Ok(0) },
-        Some(id @ ("dune"|"honeycomb"|"subnautica2"|"7dtd"|"peripeteia"|"mainseq"|"nomad"|"myst4"|"myst5"|"tlc"|"scrap")) => {
+        Some(id @ ("dune"|"honeycomb"|"subnautica2"|"7dtd"|"peripeteia"|"mainseq"|"nomad"|"myst4"|"myst5"|"tlc"|"scrap"|"planet")) => {
             let action=args.get(1).context("Hiányzó Dune művelet")?;
             if args.len()!=6 { bail!("Használat: dune ACTION --game PATH --component PATH"); }
             let game=PathBuf::from(arg_value(&args,"--game")?);let component=PathBuf::from(arg_value(&args,"--component")?);
-            match id {"dune"=>dune::run(action,game,component)?,"honeycomb"=>honeycomb::run(action,game,component)?,"subnautica2"=>sub2::run(action,game,component)?,"7dtd"=>seven_days::run(action,game,component)?,"peripeteia"=>peripeteia::run(action,game,component)?,"mainseq"=>main_sequence::run(action,game,component)?,"nomad"=>nomad::run(action,game,component)?,"myst4"=>myst4::run(action,game,component)?,"myst5"=>myst5::run(action,game,component)?,"tlc"=>tlc::run(action,game,component)?,"scrap"=>scrap::run(action,game,component)?,_=>unreachable!()};
+            match id {"dune"=>dune::run(action,game,component)?,"honeycomb"=>honeycomb::run(action,game,component)?,"subnautica2"=>sub2::run(action,game,component)?,"7dtd"=>seven_days::run(action,game,component)?,"peripeteia"=>peripeteia::run(action,game,component)?,"mainseq"=>main_sequence::run(action,game,component)?,"nomad"=>nomad::run(action,game,component)?,"myst4"=>myst4::run(action,game,component)?,"myst5"=>myst5::run(action,game,component)?,"tlc"=>tlc::run(action,game,component)?,"scrap"=>scrap::run(action,game,component)?,"planet"=>planet::run(action,game,component)?,_=>unreachable!()};
             Ok(0)
         },
         Some("build-guard") => {
