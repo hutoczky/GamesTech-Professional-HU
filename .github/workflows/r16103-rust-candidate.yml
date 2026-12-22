@@ -37,9 +37,9 @@ jobs:
           echo '4e36dcfd1c28a3c14cc303171722768bb6e1f05ec40c3a63fb5772e656d21875  stable-fixture.zip' | sha256sum -c
           unzip -p stable-fixture.zip '*/bundle.zip' > fixture-bundle.zip
           mkdir fixture-components
-          unzip -q fixture-bundle.zip 'nomad/*' 'mainseq/*' '7dtd/*' 'peripeteia/*' 'starfield/*' 'myst4/*' 'myst5/*' 'subtlc/Payload/TheLastCaretaker/*' -d fixture-components
+          unzip -q fixture-bundle.zip 'nomad/*' 'mainseq/*' '7dtd/*' 'peripeteia/*' 'starfield/*' 'myst4/*' 'myst5/*' 'subtlc/Payload/TheLastCaretaker/*' 'scrap/data/*' -d fixture-components
           rm stable-fixture.zip fixture-bundle.zip
-          for pair in NOMAD:nomad MAINSEQ:mainseq 7DTD:7dtd PERIPETEIA:peripeteia STARFIELD:starfield MYST4:myst4 MYST5:myst5 TLC:subtlc; do
+          for pair in NOMAD:nomad MAINSEQ:mainseq 7DTD:7dtd PERIPETEIA:peripeteia STARFIELD:starfield MYST4:myst4 MYST5:myst5 TLC:subtlc SCRAP:scrap; do
             d="$(pwd)/fixture-components/${pair#*:}"
             if [ "$RUNNER_OS" = Windows ]; then d="$(cygpath -w "$d")"; fi
             echo "GT_NATIVE_FIXTURE_${pair%%:*}=$d" >> "$GITHUB_ENV"
@@ -61,7 +61,7 @@ jobs:
           } finally { $outer.Dispose() }
           $inner = [IO.Compression.ZipFile]::OpenRead((Join-Path $PWD 'fixture-bundle.zip'))
           $root = Join-Path $PWD 'fixture-components'
-          $groups = @('nomad','mainseq','7dtd','peripeteia','starfield','myst4','myst5','subtlc')
+          $groups = @('nomad','mainseq','7dtd','peripeteia','starfield','myst4','myst5','subtlc','scrap')
           try {
             foreach ($e in $inner.Entries) {
               if ($e.Name -eq '' -or $e.FullName.Split('/')[0] -notin $groups) { continue }
