@@ -12,7 +12,7 @@ const EMAIL = 'recovery-fixture@example.invalid';
 const OLD_PASSWORD = 'fixture-original-42';
 const NEW_PASSWORD = 'fixture-new-89';
 const INVALID = 'AAAAAAAA-BBBBBBBB-CCCCCCCC-DDDDDDDD';
-const GENERIC = 'A megadott adatokkal a jelszó nem állítható vissza. Ellenőrizd a korábban elmentett kulcsot.';
+const GENERIC = 'A jelszó nem állítható vissza a megadott adatokkal. Kizárólag az ebben a böngészőben korábban mentett és aktivált, még fel nem használt kulcs érvényes. Kulcs nélkül a jelszó nem állítható vissza.';
 const sha = value => cryptoNode.createHash('sha256').update(value).digest('hex');
 const types = {'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png','.svg':'image/svg+xml','.jpg':'image/jpeg','.webp':'image/webp','.woff2':'font/woff2'};
 const root = path.resolve(__dirname, '..');
@@ -107,6 +107,16 @@ async function main(){
     await p.locator('#modal .protected-link').first().click();
     await authChoice(p,'register').waitFor();
     assert.equal(await opens(p),0,'anonymous download must remain gated');
+    // Ordinary signed-out visitors find the recovery function directly,
+    // before entering any credentials or creating a fixture account.
+    assert.equal(await authChoice(p,'forgot-password').isVisible(),true);
+    await resetForm(p);
+    assert.equal(await opens(p),0,'opening recovery must not grant access');
+    await p.locator('.back-login').click();
+    assert.equal(await authChoice(p,'forgot-password').isVisible(),true,'login also exposes recovery');
+    const loginText=await p.locator('#modal-body').textContent();
+    assert.doesNotMatch(loginText,/statikus verzió|tesztverzió|demó/i);
+    await p.locator('.back-auth').click();
     await authChoice(p,'register').click();
     await p.locator('#reg-name').fill('Recovery Fixture');
     await p.locator('#reg-email').fill(EMAIL);
@@ -216,7 +226,8 @@ async function main(){
     const legacy=await createContext(browser,base,{width:390,height:844});
     const l=await legacy.ctx.newPage();
     await l.goto(base,{waitUntil:'domcontentloaded'});
-    await loginForm(l);
+    await account(l);
+    assert.equal(await authChoice(l,'forgot-password').isVisible(),true,'mobile recovery is available on public account chooser');
     await resetForm(l);
     await attemptReset(l,{key:INVALID});
     await checkFailure(l);
@@ -234,7 +245,7 @@ async function main(){
     assert.equal(await l.locator('#new-recovery-key').count(),0,'closing must remove plaintext recovery key from hidden DOM');
     assert.equal((await stored(l)).recoveryKeyHash,undefined);
     await legacy.ctx.close();
-    console.log('PASS: local recovery, explicit save/rotation/cancel, one-time consumption, generic denial, cross-tab session revocation, old password rejection, new password accepted, anonymous and authenticated download gate, mobile legacy profile, no external recovery calls');
+    console.log('PASS: public desktop/mobile recovery entry, local recovery, explicit save/rotation/cancel, one-time consumption, generic denial, cross-tab session revocation, old password rejection, new password accepted, anonymous and authenticated download gate, mobile legacy profile, no external recovery calls');
   } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}
 }
 main().catch(e=>{console.error(e.stack||e);process.exitCode=1;});
