@@ -1,0 +1,25 @@
+name: HU R16.10.3 Visual Candidate (isolated)
+on:
+  push:
+    branches: ['candidate/hu-visual-r16103']
+    paths: ['releases/r16.10.3/visual/**','.github/workflows/hu-visual-r16103.yml']
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libx11-dev libpng-dev xvfb xdotool x11-utils imagemagick xfonts-base xfonts-75dpi
+      - run: xvfb-run -a -s '-screen 0 1650x1200x24' bash releases/r16.10.3/visual/test_linux.sh
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.2'
+      - shell: pwsh
+        run: ./releases/r16.10.3/visual/run_windows.ps1
