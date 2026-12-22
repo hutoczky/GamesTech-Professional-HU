@@ -4,7 +4,7 @@ on:
     inputs:
       expected_commit:
         description: Exact reviewed candidate Git SHA (40 lowercase hex)
-        default: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+        default: 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
         required: true
       mode:
         description: Verify only by default; staged-sign requires protected owner approval
@@ -40,14 +40,14 @@ jobs:
           test "$GITHUB_REF" = refs/heads/main
           test "$GITHUB_EVENT_NAME" = workflow_dispatch
           [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]
-          test "$EXPECTED_SHA" = 723a774d90e60c5eff96902defa3ddab188b1f5d
+          test "$EXPECTED_SHA" = daa194a32d5753b9602a5a41f56083651a4ea8b0
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+          ref: 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
           persist-credentials: false
       - name: Confirm exact reviewed candidate checkout
         shell: bash
-        run: test "$(git rev-parse HEAD)" = '723a774d90e60c5eff96902defa3ddab188b1f5d'
+        run: test "$(git rev-parse HEAD)" = 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
       - run: |
           set -euo pipefail
           python3 releases/r16.10.3/native-package/production_release.py self-test
@@ -59,11 +59,11 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+          ref: 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
           persist-credentials: false
       - name: Confirm exact reviewed candidate checkout
         shell: bash
-        run: test "$(git rev-parse HEAD)" = '723a774d90e60c5eff96902defa3ddab188b1f5d'
+        run: test "$(git rev-parse HEAD)" = 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
       - run: python3 releases/r16.10.3/native-package/production_release.py fixture-artifact signer-fixture
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -84,11 +84,11 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+          ref: 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
           persist-credentials: false
       - name: Confirm exact reviewed candidate checkout
         shell: bash
-        run: test "$(git rev-parse HEAD)" = '723a774d90e60c5eff96902defa3ddab188b1f5d'
+        run: test "$(git rev-parse HEAD)" = 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
       - name: Native Rust toolchain
         run: |
           rustc --version
@@ -272,11 +272,11 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+          ref: 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
           persist-credentials: false
       - name: Confirm exact reviewed candidate checkout
         shell: bash
-        run: test "$(git rev-parse HEAD)" = '723a774d90e60c5eff96902defa3ddab188b1f5d'
+        run: test "$(git rev-parse HEAD)" = 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
       - name: Fixture-only signer checks and production origin preflight
         run: |
           set -euo pipefail
@@ -316,11 +316,11 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+          ref: 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
           persist-credentials: false
       - name: Confirm exact reviewed candidate checkout
         shell: bash
-        run: test "$(git rev-parse HEAD)" = '723a774d90e60c5eff96902defa3ddab188b1f5d'
+        run: test "$(git rev-parse HEAD)" = 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: r16103-native-test-data-only
@@ -454,11 +454,11 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+          ref: 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
           persist-credentials: false
       - name: Confirm exact reviewed candidate checkout
         shell: bash
-        run: test "$(git rev-parse HEAD)" = '723a774d90e60c5eff96902defa3ddab188b1f5d'
+        run: test "$(git rev-parse HEAD)" = 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: r16103-INTERNAL-NOT-FOR-RELEASE-Linux
@@ -500,11 +500,11 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+          ref: 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
           persist-credentials: false
       - name: Confirm exact reviewed candidate checkout
         shell: bash
-        run: test "$(git rev-parse HEAD)" = '723a774d90e60c5eff96902defa3ddab188b1f5d'
+        run: test "$(git rev-parse HEAD)" = 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ env.HUB_ARCHIVE_ARTIFACT }}
@@ -577,11 +577,11 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: '723a774d90e60c5eff96902defa3ddab188b1f5d'
+          ref: 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
           persist-credentials: false
       - name: Confirm exact reviewed candidate checkout
         shell: bash
-        run: test "$(git rev-parse HEAD)" = '723a774d90e60c5eff96902defa3ddab188b1f5d'
+        run: test "$(git rev-parse HEAD)" = 'daa194a32d5753b9602a5a41f56083651a4ea8b0'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: r16103-PRODUCTION-CANDIDATE-NOT-PUBLISHED
