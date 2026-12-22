@@ -134,6 +134,11 @@ fn operate(action:&str,g:&Path,m:&Path,c:&Path,st:&Path)->Result<()>{
         apply(st,g,m,&p,None)?;println!("[OK] Starfield eredeti baseline visszaállítva.");return Ok(())
     }
     if !["install","clean","repair","update"].contains(&action){bail!("Ismeretlen Starfield művelet")}
+    // Never install over an incompatible legacy baseline: otherwise a successful install
+    // would retain an unusable restore pointer. Preserve the existing V8.5 baseline.
+    if st.join("baseline_backup.txt").exists(){let (_,prior)=read_backup(st,"baseline_backup.txt")?;
+        if prior.game!=f::path_string(g)?||prior.my_games!=f::path_string(m)?{bail!("Régi vagy eltérő Starfield baseline (V8.5 game==MyGames is lehetséges); migráció szükséges, minden eredeti fájl és mentés változatlan.")}
+    }
     let p=make_plan(g,m,c,&ma)?;
     let b=backup(st,g,m,&p)?;
     let base=f::read_text(&st.join("baseline_backup.txt"))?;

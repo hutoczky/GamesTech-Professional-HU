@@ -70,6 +70,10 @@ fn run() -> Result<i32> {
             if args.len()!=3{bail!("Hiányzó frissítő átadási terv")}
             update_handoff::helper(PathBuf::from(arg_value(&args,"--plan")?))?;Ok(0)
         },
+        Some("update-recover") => {
+            if args.len()!=3{bail!("Hiányzó helyreállítási terv")}
+            update_handoff::recover(PathBuf::from(arg_value(&args,"--plan")?))?;Ok(0)
+        },
         Some("hub-audit") => {
             if args.len()!=3{bail!("Használat: hub-audit --root PATH")}
             dispatch::audit(PathBuf::from(arg_value(&args,"--root")?))

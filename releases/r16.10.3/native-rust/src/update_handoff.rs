@@ -12,7 +12,7 @@ const WINDOWS:&str="GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe";
 const READY:&str="GAMESTECH_UPDATE_HANDOFF_READY";
 #[derive(Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Plan{schema:u32,active:PathBuf,platform:String,parent_pid:u32,nonce:String}
+struct Plan{schema:u32,active:PathBuf,platform:String,parent_pid:u32,nonce:String,old_tree_sha256:String}
 fn random_nonce()->Result<String>{let mut b=[0u8;32];getrandom::fill(&mut b).map_err(|e|anyhow::anyhow!("Nem elérhető a biztonságos véletlenszám: {e}"))?;Ok(b.iter().map(|v|format!("{v:02x}")).collect())}
 fn valid_nonce(s:&str)->bool{s.len()==64&&s.bytes().all(|c|c.is_ascii_digit()||matches!(c,b'a'..=b'f'))}
 fn launcher(platform:&str)->Result<&'static str>{match platform{"linux"=>Ok(LINUX),"windows"=>Ok(WINDOWS),_=>bail!("Érvénytelen frissítési platform")}}
@@ -40,7 +40,12 @@ fn hide(c:&mut Command){#[cfg(windows)]{use std::os::windows::process::CommandEx
 #[cfg(windows)]impl Drop for ParentWatch{fn drop(&mut self){unsafe{windows_sys::Win32::Foundation::CloseHandle(self.handle);}}}
 fn expected_parent(active:&Path,platform:&str,watch:&ParentWatch)->Result<()>{
     let p=f::checked_path(active,Path::new(launcher(platform)?))?;
-    if fs::canonicalize(p)?!=watch.exe{bail!("Frissítést csak a futó GamesTech GUI indíthat.")}Ok(())
+    let wanted=fs::canonicalize(p)?;
+    if wanted!=watch.exe {
+        if platform!="linux"{bail!("Frissítést csak a futó GamesTech GUI indíthat.")}
+        let alias=f::checked_path(active,Path::new("GamesTech_HU_DUPLA_KATT_LINUX"))?;
+        if fs::canonicalize(&alias)?!=watch.exe||f::sha_file(&alias)?!=f::sha_file(&wanted)?{bail!("Frissítést csak a futó GamesTech GUI indíthat.")}
+    }Ok(())
 }
 fn wait_parent(w:&ParentWatch,timeout:Duration)->Result<()>{
     let start=Instant::now();loop{if w.finished()?{return Ok(())}if start.elapsed()>timeout{bail!("A futó GUI nem zárult be; nincs telepítés.")}std::thread::sleep(Duration::from_millis(100))}
@@ -66,11 +71,21 @@ pub fn schedule(active:&Path,platform:&str,parent_pid:u32,verified:&u::Verified,
     u::verify_tree(candidate,verified)?;
     fs::rename(candidate,&stage)?;
     let dir=work.keep();let helper=dir.join(if cfg!(windows){"update-helper.exe"}else{"update-helper"});
-    let plan=Plan{schema:1,active:active.to_owned(),platform:platform.into(),parent_pid,nonce:nonce.clone()};
+    let (_,_,version)=u::trust()?;
+    let old_tree_sha256=f::sha_file(&active.join("SHA256SUMS.txt"))?;
+    u::verify_existing_tree(active,version,&old_tree_sha256,LINUX,WINDOWS)?;
+    let plan=Plan{schema:1,active:active.to_owned(),platform:platform.into(),parent_pid,nonce:nonce.clone(),old_tree_sha256};
     let result=(||->Result<()>{
         let this=std::env::current_exe()?;let hash=f::sha_file(&this)?;f::copy_atomic_verified(&this,&helper,&hash,true)?;
         #[cfg(unix)]{use std::os::unix::fs::PermissionsExt;fs::set_permissions(&helper,fs::Permissions::from_mode(0o700))?;}
         let planfile=dir.join("handoff.json");f::atomic_write(&planfile,&serde_json::to_vec_pretty(&plan)?)?;f::atomic_write(&dir.join("manifest.signed.json"),envelope)?;
+        // A reboot/power interruption cannot erase this sibling recovery entry point.
+        let name=dir.file_name().and_then(|v|v.to_str()).context("Érvénytelen recovery mappa")?;
+        if !name.bytes().all(|v|v.is_ascii_alphanumeric()||v==b'.'||v==b'-'){bail!("Érvénytelen recovery mappanév")}
+        let wrapper=parent.join(format!("GamesTech_HU_UPDATE_RECOVERY_{}.{}",&nonce[..12],if cfg!(windows){"cmd"}else{"sh"}));
+        let body=if cfg!(windows){format!("@echo off\r\n\"%~dp0{name}\\update-helper.exe\" update-recover --plan \"%~dp0{name}\\handoff.json\"\r\npause\r\n")}else{format!("#!/bin/sh\nset -eu\ncd -- \"$(dirname -- \"$0\")\"\nexec ./{name}/update-helper update-recover --plan ./{name}/handoff.json\n")};
+        if wrapper.exists(){bail!("Recovery launcher ütközés")}f::atomic_write(&wrapper,body.as_bytes())?;
+        #[cfg(unix)]{use std::os::unix::fs::PermissionsExt;fs::set_permissions(&wrapper,fs::Permissions::from_mode(0o700))?;}
         let log=fs::OpenOptions::new().create_new(true).write(true).open(dir.join("update-helper.log"))?;
         let mut cmd=Command::new(&helper);cmd.arg("update-helper").arg("--plan").arg(&planfile).current_dir(&dir).stdin(Stdio::null()).stdout(Stdio::from(log.try_clone()?)).stderr(Stdio::from(log));hide(&mut cmd);
         let mut child=cmd.spawn()?;let start=Instant::now();let ready=dir.join("helper.ready");
@@ -101,6 +116,7 @@ pub fn helper(plan_path:PathBuf)->Result<()>{
     let watch=ParentWatch::new(p.parent_pid)?;expected_parent(&active,&p.platform,&watch)?;
     f::atomic_write(&work.join("helper.ready"),p.nonce.as_bytes())?;
     wait_parent(&watch,Duration::from_secs(45))?;
+    u::verify_existing_tree(&active,version,&p.old_tree_sha256,LINUX,WINDOWS)?;
     let state_root=u::state_root()?;let _lock=f::state_lock(&state_root)?;
     let replay=state_root.join("replay.json");let mut state=u::read_state(&replay)?;
     if !u::check_replay(&v,version,seq,&state)?||state.highest_seen!=v.manifest.sequence||state.seen_digest!=v.digest{bail!("Frissítő átadás visszajátszás vagy eltérő csomag")}
@@ -116,14 +132,36 @@ pub fn helper(plan_path:PathBuf)->Result<()>{
     match result{
         Ok(())=>{state.highest_committed=v.manifest.sequence;u::save_state(&replay,&state)?;
             f::atomic_write(&state_root.join("last-result.json"),&serde_json::to_vec_pretty(&serde_json::json!({"success":true,"version":v.manifest.version,"sequence":v.manifest.sequence,"rollback":f::path_string(&backup)?}))?)?;
-            let _=f::remove_file_safe(&health);println!("[OK] Natív GUI egészségpróba, frissítés kész. Korábbi csomag megőrizve.");Ok(())}
+            let _=f::remove_file_safe(&health);let _=f::remove_file_safe(&parent.join(format!("GamesTech_HU_UPDATE_RECOVERY_{}.{}",&p.nonce[..12],if cfg!(windows){"cmd"}else{"sh"})));println!("[OK] Natív GUI egészségpróba, frissítés kész. Korábbi csomag megőrizve.");Ok(())}
         Err(e)=>{
             f::atomic_write(&state_root.join("last-result.json"),&serde_json::to_vec_pretty(&serde_json::json!({"success":false,"error":format!("{e:#}"),"restored":active.is_dir()}))?)?;
             // Restart the known-good prior launcher, not a partially updated binary.
             if active.is_dir(){let exe=f::checked_path(&active,Path::new(launcher(&p.platform)?))?;let _=Command::new(exe).current_dir(&active).env("GAMESTECH_UPDATE_NOTICE","Frissítési hiba; a korábbi működő verzió visszaállítva.").spawn();}
-            Err(e)
+            if active.is_dir()&&!journal.exists(){let _=f::remove_file_safe(&parent.join(format!("GamesTech_HU_UPDATE_RECOVERY_{}.{}",&p.nonce[..12],if cfg!(windows){"cmd"}else{"sh"})));}Err(e)
         }
     }
+}
+pub fn recover(plan_path:PathBuf)->Result<()>{
+    let work=fs::canonicalize(plan_path.parent().context("Hiányzó recovery mappa")?)?;
+    let self_path=fs::canonicalize(std::env::current_exe()?)?;
+    if self_path.parent()!=Some(&work)||!work.file_name().and_then(|x|x.to_str()).is_some_and(|s|s.starts_with(".gamestech-update-"))||plan_path.file_name().and_then(|x|x.to_str())!=Some("handoff.json"){bail!("Nem hiteles recovery hely")}
+    let (_,_,version)=u::trust()?;
+    let p:Plan=serde_json::from_slice(&fs::read(&plan_path)?)?;
+    if p.schema!=1||!valid_nonce(&p.nonce)||(p.platform=="windows")!=cfg!(windows){bail!("Érvénytelen recovery terv")}
+    let parent=fs::canonicalize(p.active.parent().context("Hiányzó aktív szülő")?)?;
+    if work.parent()!=Some(&parent){bail!("A recovery másik telepítéshez tartozik")}
+    let active=parent.join(p.active.file_name().context("Hiányzó aktív név")?);
+    let(stage,backup,failed,journal)=pathnames(&parent,&p.nonce);
+    let state_root=u::state_root()?;let _lock=f::state_lock(&state_root)?;
+    let old=if backup.exists(){&backup}else{&active};
+    u::verify_existing_tree(old,version,&p.old_tree_sha256,LINUX,WINDOWS)?;
+    // Recovery may only run after all GUI instances have closed. Never move a live package.
+    #[cfg(windows)] {let filter=format!("IMAGENAME eq {}",launcher(&p.platform)?);let out=Command::new("tasklist").args(["/FI",&filter,"/FO","CSV","/NH"]).output()?;if !out.status.success()||String::from_utf8_lossy(&out.stdout).to_ascii_lowercase().contains(&launcher(&p.platform)?.to_ascii_lowercase()){bail!("Zárd be a GamesTech GUI-t a helyreállítás előtt.")}}
+    #[cfg(unix)] {for e in fs::read_dir("/proc")?{let e=e?;if let Ok(exe)=fs::read_link(e.path().join("exe")){if exe.file_name().is_some_and(|n|n==LINUX||n=="GamesTech_HU_DUPLA_KATT_LINUX"){bail!("Zárd be a GamesTech GUI-t a helyreállítás előtt.")}}}}
+    u::recover_exact(&active,&stage,&backup,&failed,&journal)?;
+    let _=f::remove_file_safe(&parent.join(format!("GamesTech_HU_UPDATE_RECOVERY_{}.{}",&p.nonce[..12],if cfg!(windows){"cmd"}else{"sh"})));
+    println!("[OK] A függő frissítési napló biztonságosan rendezve. Indítsd újra a GamesTech alkalmazást.");
+    Ok(())
 }
 #[cfg(test)]mod tests{
     use super::*;

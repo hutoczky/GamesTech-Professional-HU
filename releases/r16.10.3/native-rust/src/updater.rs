@@ -20,7 +20,7 @@ const MAX_UNPACKED:u64=4*1024*1024*1024;
 struct Envelope{signed:String,signature:String}
 #[derive(Clone,Debug,Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Asset{pub url:String,pub sha256:String,pub size:u64,pub unpacked_size:u64,pub archive_root:String,pub launcher_linux:String,pub launcher_windows:String}
+pub struct Asset{pub url:String,pub sha256:String,pub tree_sha256:String,pub size:u64,pub unpacked_size:u64,pub archive_root:String,pub launcher_linux:String,pub launcher_windows:String}
 #[derive(Clone,Debug,Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest{pub schema:u32,pub channel:String,pub sequence:u64,pub version:String,pub issued_at:i64,pub expires_at:i64,pub published:bool,pub auth_required:bool,pub asset:Asset}
@@ -65,7 +65,7 @@ pub fn verify_envelope(bytes:&[u8],key:&[u8;32],now:i64)->Result<Verified>{
     semver(&m.version)?;
     let a=&m.asset;
     asset_url(&a.url)?;
-    if !hash_valid(&a.sha256)||a.size==0||a.size>MAX_ARCHIVE||a.unpacked_size==0||a.unpacked_size>MAX_UNPACKED||!safe_component(&a.archive_root)||!safe_component(&a.launcher_linux)||!safe_component(&a.launcher_windows){bail!("Érvénytelen aláírt csomagleíró")}
+    if !hash_valid(&a.sha256)||!hash_valid(&a.tree_sha256)||a.size==0||a.size>MAX_ARCHIVE||a.unpacked_size==0||a.unpacked_size>MAX_UNPACKED||!safe_component(&a.archive_root)||!safe_component(&a.launcher_linux)||!safe_component(&a.launcher_windows){bail!("Érvénytelen aláírt csomagleíró")}
     Ok(Verified{manifest:m,digest:f::sha_bytes(&signed)})
 }
 #[derive(Default,Serialize,Deserialize)]
@@ -128,10 +128,14 @@ fn zip_rel(name:&str,root:&str)->Result<PathBuf>{
     Ok(p)
 }
 pub fn verify_tree(root:&Path,v:&Verified)->Result<()> {
+    verify_existing_tree(root,&v.manifest.version,&v.manifest.asset.tree_sha256,&v.manifest.asset.launcher_linux,&v.manifest.asset.launcher_windows)
+}
+pub fn verify_existing_tree(root:&Path,version:&str,tree_sha256:&str,linux:&str,windows:&str)->Result<()> {
     let identity=f::checked_path(root,Path::new("release_manifest.json"))?;
     let m:serde_json::Value=serde_json::from_slice(&fs::read(identity)?)?;
-    if m["version"].as_str()!=Some(v.manifest.version.as_str()){bail!("A kibontott programverzió nem az aláírt kiadás.")}
+    if m["version"].as_str()!=Some(version){bail!("A kibontott programverzió nem az aláírt kiadás.")}
     let sums_path=f::checked_path(root,Path::new("SHA256SUMS.txt"))?;
+    if f::sha_file(&sums_path)?!=tree_sha256{bail!("A staging SHA256SUMS fájl nem egyezik az aláírt faazonosítóval.")}
     let text=f::read_text(&sums_path)?;
     let mut expected=BTreeMap::new();
     for line in text.lines(){
@@ -152,7 +156,7 @@ pub fn verify_tree(root:&Path,v:&Verified)->Result<()> {
         found.insert(rel);
     }
     if found.len()!=expected.len(){bail!("Hiányzó fájl a kiadási hash listából")}
-    for exe in [&v.manifest.asset.launcher_linux,&v.manifest.asset.launcher_windows]{if !f::checked_path(root,Path::new(exe))?.is_file(){bail!("A natív launcher hiányzik: {exe}")}}
+    for exe in [linux,windows]{if !f::checked_path(root,Path::new(exe))?.is_file(){bail!("A natív launcher hiányzik: {exe}")}}
     Ok(())
 }
 fn extract_verified(zip:&Path,stage:&Path,v:&Verified)->Result<PathBuf>{
@@ -200,6 +204,13 @@ fn recover_swap(parent:&Path,journal:&Path)->Result<()> {
     }
     if !active.is_dir(){bail!("Nem található visszaállítható korábbi program.")}
     f::remove_file_safe(journal)?;println!("[FRISSÍTÉS] Korábbi működő verzió visszaállítva.");Ok(())
+}
+pub fn recover_exact(active:&Path,staged:&Path,backup:&Path,failed:&Path,journal:&Path)->Result<()>{
+    let parent=active.parent().context("Hiányzó frissítési szülő")?;
+    if journal.parent()!=Some(parent)||!journal.is_file(){bail!("Nincs függő frissítési napló")}
+    let p:SwapPlan=serde_json::from_slice(&fs::read(journal)?)?;
+    if p.active!=sibling_name(active,parent)?||p.stage!=sibling_name(staged,parent)?||p.backup!=sibling_name(backup,parent)?||p.failed!=sibling_name(failed,parent)?{bail!("A frissítési napló nem ehhez a telepítéshez tartozik")}
+    recover_swap(parent,journal)
 }
 pub fn promote<F>(active:&Path,staged:&Path,backup:&Path,failed:&Path,journal:&Path,health:F)->Result<()>
 where F:FnOnce(&Path)->Result<()>{
@@ -255,7 +266,7 @@ pub fn prepare(root:PathBuf,platform:&str,parent_pid:u32)->Result<()> {
     use super::*;
     use ed25519_dalek::{SigningKey,Signer};
     fn signed(m:&Manifest,key:&SigningKey)->Vec<u8>{let data=serde_json::to_vec(m).unwrap();let mut message=DOMAIN.to_vec();message.extend(&data);serde_json::to_vec(&Envelope{signed:STANDARD.encode(data),signature:STANDARD.encode(key.sign(&message).to_bytes())}).unwrap()}
-    fn manifest()->Manifest{Manifest{schema:1,channel:"stable".into(),sequence:3,version:"2.0.34-r16.10-3-native-rust".into(),issued_at:100,expires_at:200,published:true,auth_required:false,asset:Asset{url:"https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/test/test.zip".into(),sha256:"a".repeat(64),size:1024,unpacked_size:1024,archive_root:"HUB".into(),launcher_linux:"hub-linux".into(),launcher_windows:"hub.exe".into()}}}
+    fn manifest()->Manifest{Manifest{schema:1,channel:"stable".into(),sequence:3,version:"2.0.34-r16.10-3-native-rust".into(),issued_at:100,expires_at:200,published:true,auth_required:false,asset:Asset{url:"https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/test/test.zip".into(),sha256:"a".repeat(64),tree_sha256:"c".repeat(64),size:1024,unpacked_size:1024,archive_root:"HUB".into(),launcher_linux:"hub-linux".into(),launcher_windows:"hub.exe".into()}}}
     #[test]fn signature_tamper_expiry_downgrade_and_replay(){
         let key=SigningKey::from_bytes(&[7;32]);let m=manifest();let envelope=signed(&m,&key);let v=verify_envelope(&envelope,&key.verifying_key().to_bytes(),150).unwrap();
         assert!(check_replay(&v,"2.0.34-r16.10-2-native-win32-dune-16051",2,&ReplayState::default()).unwrap());
@@ -275,10 +286,15 @@ pub fn prepare(root:PathBuf,platform:&str,parent_pid:u32)->Result<()> {
         let mut w=zip::ZipWriter::new(File::create(&zpath).unwrap());
         for (n,b) in &files{w.start_file(format!("HUB/{n}"),zip::write::SimpleFileOptions::default().unix_permissions(0o755)).unwrap();w.write_all(b).unwrap();}
         w.start_file("HUB/SHA256SUMS.txt",zip::write::SimpleFileOptions::default()).unwrap();w.write_all(&sums).unwrap();w.finish().unwrap();
-        m.asset.size=fs::metadata(&zpath).unwrap().len();m.asset.sha256=f::sha_file(&zpath).unwrap();m.asset.unpacked_size=size;
+        m.asset.size=fs::metadata(&zpath).unwrap().len();m.asset.sha256=f::sha_file(&zpath).unwrap();m.asset.unpacked_size=size;m.asset.tree_sha256=f::sha_bytes(&sums);
         let key=SigningKey::from_bytes(&[9;32]);let v=verify_envelope(&signed(&m,&key),&key.verifying_key().to_bytes(),150).unwrap();
         let stage=t.path().join("stage");
         let root=extract_verified(&zpath,&stage,&v).unwrap();assert_eq!(fs::read(root.join("hub-linux")).unwrap(),b"native-linux");
+        // An attacker changing both extracted bytes and the unsigned local list must still fail.
+        let replacement=b"tampered native executable";
+        fs::write(root.join("hub-linux"),replacement).unwrap();
+        let locally_rehashed=files.iter().map(|(n,b)|format!("{}  {n}\n",f::sha_bytes(if *n=="hub-linux"{replacement.as_slice()}else{b}))).collect::<String>();
+        fs::write(root.join("SHA256SUMS.txt"),locally_rehashed).unwrap();assert!(verify_tree(&root,&v).is_err());
         let mut corrupt=fs::read(&zpath).unwrap();corrupt[5]^=1;fs::write(&zpath,corrupt).unwrap();
         let bad=t.path().join("bad");assert!(extract_verified(&zpath,&bad,&v).is_err());assert!(!bad.exists());
     }
@@ -287,7 +303,7 @@ pub fn prepare(root:PathBuf,platform:&str,parent_pid:u32)->Result<()> {
         fs::create_dir(&backup).unwrap();fs::write(backup.join("version"),b"old").unwrap();
         fs::create_dir(&stage).unwrap();fs::write(stage.join("version"),b"new").unwrap();
         let p=SwapPlan{schema:1,active:"active".into(),stage:"staged".into(),backup:"backup".into(),failed:"failed".into(),phase:"prepared".into()};
-        plan_write(&journal,&p).unwrap();recover_swap(t.path(),&journal).unwrap();
+        plan_write(&journal,&p).unwrap();assert!(recover_exact(&active,&stage,&backup,&t.path().join("wrong"),&journal).is_err());recover_exact(&active,&stage,&backup,&failed,&journal).unwrap();
         assert_eq!(fs::read(active.join("version")).unwrap(),b"old");assert!(stage.exists());assert!(!failed.exists());assert!(!journal.exists());
     }
     #[test]fn unsafe_zip_paths_rejected(){
