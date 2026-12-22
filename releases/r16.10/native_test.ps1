@@ -77,14 +77,23 @@ try{
   }while([DateTime]::UtcNow -lt $end)
   Assert $found 'Actual detector returns exact Unicode and spaced path'
   $check=([NativeHub]::Children($h)|Where-Object{[NativeHub]::Text($_) -eq 'ELLENŐRZÉS'}|Select-Object -First 1)
+  [void][NativeHub]::SetForegroundWindow($h)
   Assert ([NativeHub]::Click($check)) 'Actual diagnostics button returns immediately'
+  # Ensure the button handler was actually reached; a successful BM_CLICK alone is not proof.
+  Await { [bool](([NativeHub]::Children($h)|ForEach-Object{[NativeHub]::Text($_)}) -match '^Művelet (folyamatban|i hiba)|^Műveleti hiba') } 5
   # Synthetic build 1 intentionally fails the unchanged Dune build gate.
-  $end=[datetime]::UtcNow.AddSeconds(45)
+  $end=[datetime]::UtcNow.AddSeconds(60)
   do{Assert ([NativeHub]::Ping($h)) 'Responsive during actual diagnostics / payload extraction'
    $blocked=([NativeHub]::Children($h)|ForEach-Object{[NativeHub]::Text($_)}) -match '^Műveleti hiba'
    if($blocked){break};Start-Sleep -Milliseconds 150
   }while([datetime]::UtcNow -lt $end)
-  Assert ([bool]$blocked) 'Unchanged Dune build gate refuses wrong build, without freezing'
+  $logs=Join-Path $env:LOCALAPPDATA 'GamesTech\HUHub\Logs'
+  $logtext=''
+  foreach($f in Get-ChildItem -LiteralPath $logs -File -ErrorAction SilentlyContinue){$tail=(Get-Content -LiteralPath $f.FullName -Tail 30 -Encoding UTF8) -join "`n";Write-Host ('LOG '+$f.Name+': '+$tail);$logtext+=$tail+"`n"}
+  if(-not $blocked){Write-Host ('UI STATE: '+(([NativeHub]::Children($h)|ForEach-Object{[NativeHub]::Text($_)}) -join ' | '))}
+  Assert ([bool]$blocked) 'Wrong-build diagnostic returns an error without freezing'
+  Assert ($logtext -like '*Csak a 27415414 Steam buildhez*') 'Exact unchanged Dune build gate rejected fixture build'
+  Assert ([IO.File]::ReadAllText($marker) -eq 'fixture') 'Fixture game marker unchanged'
  }
  [void][NativeHub]::PostMessage($h,0x0010,[IntPtr]::Zero,[IntPtr]::Zero)
  Await {-not [NativeHub]::IsWindow($h)} 10
