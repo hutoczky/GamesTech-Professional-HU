@@ -69,6 +69,7 @@ try {
 // Integration with the actual HU web page, not just standalone auth fixture.
 // Test config injected only by this isolated browser harness; repo config remains null.
 const sitePath='/GamesTech-Professional-HU/';
+const expectedReleaseUrl=JSON.parse(await readFile('latest.json','utf8')).url;
 async function siteContext(ip,enabled=true){
  const cx=await chromiumBrowser.newContext({viewport:{width:1280,height:800}});
  await cx.addInitScript(()=>{window.__downloads=[];window.open=(url)=>{if(url==='about:blank')return {opener:window,location:{replace:(dest)=>window.__downloads.push(dest)},close:()=>{}};window.__downloads.push(String(url));return null;};});
@@ -104,7 +105,7 @@ await ff.getByText('Központi fiók létrejött. Jelentkezz be.',{exact:true}).w
 await ff.locator('#login-form [name=password]').fill(oldPassword);await ff.locator('#login-form button').click();await fp.locator('.top-join.account-active').waitFor();
 assert.equal(await count(fp),0);await fp.locator('.continue-protected').click();
 await fp.waitForFunction(()=>window.__downloads.length===1);
-assert.match((await fp.evaluate(()=>window.__downloads[0])),/R16\.10\.2_WINDOWS_LINUX\.zip$/);
+assert.equal(await fp.evaluate(()=>window.__downloads[0]),expectedReleaseUrl);
 assert.equal(await fp.evaluate(()=>localStorage.getItem('gamestech_member_v2')),null);
 const second=await siteContext('192.0.2.12'),sp=second.p;
 await gate(sp);await sp.locator('[data-auth-choice="central-reset"]').click();const sf=sp.frameLocator('#central-auth-frame');
@@ -114,7 +115,7 @@ await sf.getByText('Új jelszó beállítva.',{exact:false}).waitFor();
 assert.equal(await count(sp),0);assert.equal(await sp.locator('.top-join.account-active').count(),0);
 await sf.locator('#login-form [name=password]').fill(newPassword);await sf.locator('#login-form button').click();await sp.locator('.top-join.account-active').waitFor();
 await sp.locator('.continue-protected').click();await sp.waitForFunction(()=>window.__downloads.length===1);
-assert.match((await sp.evaluate(()=>window.__downloads[0])),/R16\.10\.2_WINDOWS_LINUX\.zip$/);
+assert.equal(await sp.evaluate(()=>window.__downloads[0]),expectedReleaseUrl);
 await gate(fp);await fp.locator('[data-auth-choice="login"]').waitFor();assert.equal(await count(fp),1,'revoked prior session must not open another download');
 assert.equal(await fp.locator('.top-join.account-active').count(),0);
 
@@ -128,7 +129,7 @@ await lp.locator('.back-auth').click();await lp.locator('[data-auth-choice="reco
 await legacy.cx.close();
 
 await first.cx.close();await second.cx.close();
-console.log('PASS: real HU site integration, disabled config, no anonymous download, explicit central enrollment, clean-browser reset then login, original R16.10.2 pointer, revoked session denied.');
+console.log('PASS: real HU site integration, disabled config, no anonymous download, explicit central enrollment, clean-browser reset then login, current exact R16.10.2 Dune-compatible pointer, revoked session denied.');
 
  console.log('PASS: independent real Chromium contexts, D1 emulation, saved identifier+code, no local data, clean-device login and reset, old key/password rejected, atomic replay race, session generation revoked, hashes only, CORS and rate-limit.');
 }finally{await chromiumBrowser?.close();await mf.dispose();}

@@ -10,17 +10,17 @@
 
   // The published latest.json is the single release pointer.
   // The R16.10.2 asset was independently verified before deployment. Keep that known-good public ZIP even if GitHub API is temporarily rate-limited.
-  const stableHubUrl = "https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.2/GamesTech_HU_Professional_HUB_R16.10.2_WINDOWS_LINUX.zip";
+  const stableHubUrl = "https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.2-dune-16051/GamesTech_HU_Professional_HUB_R16.10.2_DUNE_1.6.05.1_WINDOWS_LINUX.zip";
   let activeHubUrl = stableHubUrl;
   let activeHubTitle = 'Professional Unified HUB R16.10.2';
-  let activeHubDescription = "R16.10.2 • Windows + Linux • 15 játékprofil • Natív Win32/Go Windows kezelőfelület, rögzített UI-szál, háttérben végzett keresés és műveletek. Natív Windows és Linux indítás/reakciókészség tesztelve. BeamNG R99: 30 343 magyar rekord. A fordítás nem teljes; játékbeli teszt nem történt.";
+  let activeHubDescription = "R16.10.2 • Windows + Linux • 15 játékprofil • Dune 1.6.05.1 / 1.6.05.0 kompatibilitás. Natív Win32/Go Windows UI és Linux indítás, telepítési/visszaállítási próbák sikeresek. A fordítás részleges; játékbeli próba nem történt.";
   let activeDunePreview = true;
   let activeSub2Preview = true;
   let activeSub2IoStore = true;
   let activeBeamNGPreview = false;
   let activeBeamNG1692 = true;
   // The website download and latest.json both point to the verified R16.10.2 release.
-  const webDownload16102 = {"version":"2.0.34-r16.10-2-native-win32","file":"GamesTech_HU_Professional_HUB_R16.10.2_WINDOWS_LINUX.zip","url":"https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.2/GamesTech_HU_Professional_HUB_R16.10.2_WINDOWS_LINUX.zip","sha256":"0c3d62d29a3b367b407667a4ef42f69710734ddfc75f41420cc1bc34800617bf","size":202741012,"published":true,"preview":false,"notes":"R16.10.2 • Windows + Linux • 15 játékprofil • Natív Win32/Go Windows kezelőfelület, rögzített UI-szál, háttérben végzett keresés és műveletek. Natív Windows és Linux indítás/reakciókészség tesztelve. BeamNG R99: 30 343 magyar rekord. A fordítás nem teljes; játékbeli teszt nem történt."};
+  const webDownload16102 = {"version":"2.0.34-r16.10-2-native-win32-dune-16051","file":"GamesTech_HU_Professional_HUB_R16.10.2_DUNE_1.6.05.1_WINDOWS_LINUX.zip","url":"https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.2-dune-16051/GamesTech_HU_Professional_HUB_R16.10.2_DUNE_1.6.05.1_WINDOWS_LINUX.zip","sha256":"4e36dcfd1c28a3c14cc303171722768bb6e1f05ec40c3a63fb5772e656d21875","size":202742573,"published":true,"preview":false,"notes":"R16.10.2 • Windows + Linux • 15 játékprofil • Dune 1.6.05.1 / 1.6.05.0 kompatibilitás. Natív Win32/Go Windows UI és Linux indítás, telepítési/visszaállítási próbák sikeresek. A fordítás részleges; játékbeli próba nem történt."};
 
   async function updateHubLinkWhenPublished(preferred = null) {
     try {
@@ -795,8 +795,8 @@
   });
 
   const dunePreviewBody = () =>
-    (activeBeamNG1692 ? '<p><strong>Dune: Awakening 1.6.05.0 – előzetes magyarítás.</strong></p>' : '<p><strong>Dune: Awakening 1.6.0.0 – előzetes magyarítás.</strong></p>') +
-    (activeBeamNG1692 ? '<p>Steam build: 27415414. A magyarítás a Windows/Linux R16.10.2 HUB-csomag része; eltérő buildre nem települ.</p>' : '<p>A korábbi előzetes csomag Steam buildje: 26983797.</p>') +
+    (activeBeamNG1692 ? '<p><strong>Dune: Awakening 1.6.05.1 / 1.6.05.0 – előzetes magyarítás.</strong></p>' : '<p><strong>Dune: Awakening 1.6.0.0 – előzetes magyarítás.</strong></p>') +
+    (activeBeamNG1692 ? '<p>Steam build: 27483329 (1.6.05.1) / 27415414 (1.6.05.0). A Windows/Linux R16.10.2 HUB a két ellenőrzött buildet támogatja; minden más buildet elutasít. Az 55 515 angol forrásrekord megegyezik, a 46 972 magyarított/eltérő rekord és 8 543 változatlan/fallback megmaradt.</p>' : '<p>A korábbi előzetes csomag Steam buildje: 26983797.</p>') +
     '<p>A teljes játékbeli magyarítás és a tényleges játékbeli Windows-futtatás még nem igazolt. A HUB natív Windows válaszképességi tesztje sikerült.</p>' +
     (activeDunePreview
       ? '<p>Az ellenőrzött új HUB ZIP letölthető.</p>'
@@ -826,7 +826,7 @@
       }
       if (game === 'Dune: Awakening') {
         openModal(
-          activeBeamNG1692 ? 'Dune: Awakening – 1.6.05.0' : 'Dune: Awakening – 1.6.0.0 (Blood and Ice)',
+          activeBeamNG1692 ? 'Dune: Awakening – 1.6.05.1' : 'Dune: Awakening – 1.6.0.0 (Blood and Ice)',
           dunePreviewBody(),
           activeDunePreview ? downloadActions() : ''
         );
@@ -890,7 +890,7 @@
     previous: () => showToast('Előző galériakép'),
     next: () => showToast('Következő galériakép'),
     'news-dune': () => openModal(
-      activeBeamNG1692 ? 'Dune: Awakening – 1.6.05.0' : 'Dune: Awakening – Blood and Ice (1.6.0.0)',
+      activeBeamNG1692 ? 'Dune: Awakening – 1.6.05.1' : 'Dune: Awakening – Blood and Ice (1.6.0.0)',
       dunePreviewBody(),
       activeDunePreview ? downloadActions() : ''
     ),
