@@ -87,7 +87,7 @@
   let toastTimer;
   let pendingProtectedUrl = '';
   let pendingRecoveryKey = null; // Only a digest and account snapshot; never a plaintext key.
-  const recoveryFailure = 'A megadott adatokkal a jelszó nem állítható vissza. Ellenőrizd a korábban elmentett kulcsot.';
+  const recoveryFailure = 'A jelszó nem állítható vissza a megadott adatokkal. Kizárólag az ebben a böngészőben korábban mentett és aktivált, még fel nem használt kulcs érvényes. Kulcs nélkül a jelszó nem állítható vissza.';
 
 
   const escapeHtml = (value = '') =>
@@ -312,7 +312,9 @@
         '<button type="button" class="auth-choice" data-auth-choice="login">' +
           '<span class="auth-choice-icon">↳</span><b>Belépés</b><small>Meglévő hozzáférés használata</small><span class="choice-arrow">→</span>' +
         '</button>' +
-      '</div>',
+      '</div>' +
+      '<div class="local-security-note"><span class="note-dot"></span><p>Elfelejtetted a jelszavad? A fiókodnál korábban elmentett helyreállítási kulccsal új jelszót állíthatsz be ugyanebben a böngészőben.</p></div>' +
+      '<button type="button" class="secondary-action" data-auth-choice="forgot-password">Elfelejtett jelszó</button>',
       '',
       'auth-mode'
     );
@@ -340,7 +342,7 @@
         '</div>' +
         '<label class="consent-card consent-row"><input name="consent" type="checkbox" required><span><b>Helyi profil és felhasználási szabályok elfogadása</b><small>A fiókadatok ezen a böngészőn kerülnek tárolásra, és elfogadod a titoktartási és terjesztési szabályokat.</small></span></label>' +
         '<div class="rules-inline-wrap">' + rulesButton('Titoktartási és terjesztési szabályok megnyitása') + '</div>' +
-        '<div class="local-security-note"><span class="note-dot"></span><p>Ez a webes verzió helyi böngészőprofilt használ. A jelszó nem olvasható szövegként kerül mentésre. Regisztráció után a fiókodnál hozz létre és ments el egy helyreállítási kulcsot.</p></div>' +
+        '<div class="local-security-note"><span class="note-dot"></span><p>A fiókadataid ezen a böngészőn tárolódnak. A jelszó nem olvasható szövegként kerül mentésre. A későbbi jelszó-helyreállításhoz belépés után hozz létre és ments el egy helyreállítási kulcsot.</p></div>' +
         '<p class="form-error" id="registration-error" role="alert"></p>' +
       '</form>',
       '<button type="button" class="back-auth secondary-action">← Vissza</button>' +
@@ -365,7 +367,7 @@
           '<label for="login-password"><span>Jelszó</span><small>A helyi fiókod jelszava.</small></label>' +
           '<div class="input-shell"><span class="input-mark">••</span><input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="Jelszó"><button class="password-toggle" type="button" data-toggle-password="login-password" aria-label="Jelszó megjelenítése">Mutat</button></div>' +
         '</div>' +
-        '<div class="local-security-note"><span class="note-dot"></span><p>A belépés ezen a statikus verzión azon a böngészőn működik, ahol a regisztráció történt.</p></div>' +
+        '<div class="local-security-note"><span class="note-dot"></span><p>A fiókod azon a böngészőn érhető el, ahol regisztráltál. Ha elfelejtetted a jelszavad, a korábban elmentett helyreállítási kulccsal új jelszót állíthatsz be.</p></div>' +
         '<button type="button" class="secondary-action" data-auth-choice="forgot-password">Elfelejtett jelszó</button>' +
         '<p class="form-error" id="login-error" role="alert"></p>' +
       '</form>',
@@ -379,7 +381,7 @@
     openModal(
       'Elfelejtett jelszó',
       '<div class="auth-welcome compact"><span class="auth-kicker">HELYI HELYREÁLLÍTÁS</span>' +
-        '<p>A jelszó csak ezen a böngészőn, a korábban elmentett egyszer használható helyreállítási kulccsal módosítható. E-mailt nem küldünk. Kulcs nélkül az elfelejtett helyi jelszó nem állítható vissza.</p></div>' +
+        '<p>Add meg a regisztrációkor használt e-mail címedet, a korábban elmentett egyszer használható helyreállítási kulcsot és az új jelszavadat. A jelszó helyreállítása csak ezen a böngészőn működik, ahol regisztráltál. E-mailt nem küldünk. Kulcs nélkül az elfelejtett helyi jelszó nem állítható vissza. Ha még be tudsz lépni, a Fiók és hozzáférés menüben létrehozhatsz és elmenthetsz egy kulcsot.</p></div>' +
       '<form id="recovery-reset-form" class="registration-form studio-form" novalidate>' +
         '<div class="form-field"><label for="reset-email"><span>E-mail cím</span></label>' +
         '<div class="input-shell"><span class="input-mark">@</span><input id="reset-email" name="email" type="email" autocomplete="email" required maxlength="120"></div></div>' +
