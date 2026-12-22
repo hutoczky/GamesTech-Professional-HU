@@ -77,13 +77,20 @@ try{
  await db.prepare("UPDATE device_requests SET next_poll_at=? WHERE state='approved'").bind(now()-1).run();
  const t=(await poll(revoked)).body.access_token;assert.match(t,/^[a-f0-9]{64}$/);
  const newCred=await deriveCredential(b.id,'new-fixture-private-password');assert.equal((await post('recover',{id:b.id,recoveryCode:b.code,newCredential:newCred},{origin:web,ip:b.ip})).status,200);assert.equal((await use(t)).status,401);
- console.log('PASS denial, expiry and recovery generation revocation of granted device access');
+ const loggedOut=await make();assert.equal((await inspect(loggedOut,a)).status,200);assert.equal((await decide(loggedOut,a)).status,200);
+ await db.prepare("UPDATE device_requests SET next_poll_at=? WHERE state='approved'").bind(now()-1).run();
+ const logoutToken=(await poll(loggedOut)).body.access_token;assert.match(logoutToken,/^[a-f0-9]{64}$/);
+ assert.equal((await post('logout',{}, {origin:web,token:a.token,ip:a.ip})).status,200);assert.equal((await use(logoutToken)).status,401);
+ const expiredAccess=await make();const fresh=await account('gamma');assert.equal((await inspect(expiredAccess,fresh)).status,200);assert.equal((await decide(expiredAccess,fresh)).status,200);
+ await db.prepare("UPDATE device_requests SET next_poll_at=? WHERE state='approved'").bind(now()-1).run();
+ const expiresToken=(await poll(expiredAccess)).body.access_token;assert.match(expiresToken,/^[a-f0-9]{64}$/);await db.prepare("UPDATE device_requests SET access_expires_at=? WHERE grant_used=0 AND state='consumed'").bind(now()-1).run();assert.equal((await use(expiresToken)).status,401);
+ console.log('PASS denial, code/access expiry, logout and recovery generation revocation of granted device access');
  for(let i=0;i<8;i++)assert.equal((await post('device/code',req,{ip:'198.51.100.55'})).status,200);
  assert.equal((await post('device/code',req,{ip:'198.51.100.55'})).status,429);
  console.log('PASS rate-limited native device requests');
  // Production cannot grant if signed mapping is absent or forged; test separate runtime, no fixture key in source.
  const wrongEnv={...env,UPDATE_SIGNED_JSON:JSON.stringify({signed:raw.toString('base64'),signature:Buffer.alloc(64).toString('base64')})};
  const wrong=new Miniflare({modules:true,scriptPath:'auth-service/worker.mjs',compatibilityDate:'2026-01-01',d1Databases:['AUTH_DB'],bindings:wrongEnv});
- try{const r=await wrong.dispatchFetch(api+'/v1/hub/update/capabilities');assert.equal((await r.json()).release_ready,false);const q=await wrong.dispatchFetch(api+'/v1/device/code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(req)});assert.equal(q.status,503);}finally{await wrong.dispose()}
+ try{const wdb=await wrong.getD1Database('AUTH_DB');for(const stmt of (await readFile('auth-service/schema.sql','utf8')).split(';').map(s=>s.trim()).filter(Boolean))await wdb.prepare(stmt).run();const r=await wrong.dispatchFetch(api+'/v1/hub/update/capabilities');assert.equal((await r.json()).release_ready,false);const q=await wrong.dispatchFetch(api+'/v1/device/code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(req)});assert.equal(q.status,503);}finally{await wrong.dispose()}
  console.log('PASS invalid Ed25519 release signature fails closed; no production key or service used');
 }finally{await browser?.close();await mf.dispose()}

@@ -59,7 +59,7 @@ export default {
   if(req.method==='GET'&&deviceOrigin&&url.pathname==='/device'&&!url.search)return devicePage();
   if(req.method==='GET'&&deviceOrigin&&url.pathname==='/v1/hub/update/capabilities'&&!url.search){
    if(!secretOk(env.AUTH_PEPPER)||!secretOk(env.UPDATE_PUBLIC_KEY_HEX)||!env.AUTH_DB)return response(fail,503,'');
-   let release=null;try{release=await publishedRelease(env)}catch{}
+   let release=null;try{await env.AUTH_DB.prepare('SELECT device_mac FROM device_requests LIMIT 0').all();await env.AUTH_DB.prepare('SELECT id FROM accounts LIMIT 0').all();release=await publishedRelease(env)}catch{}
    return response({schema:1,channel:'stable',protocol:'device-code-v1',scope:'hub:update:download',public_key_hex:env.UPDATE_PUBLIC_KEY_HEX,release_ready:!!release,sequence:release?.sequence??null},200,'');
   }
   if(native||browserDevice){

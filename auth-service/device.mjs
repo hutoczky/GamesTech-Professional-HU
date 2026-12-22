@@ -32,11 +32,12 @@ export function devicePage(){
  return new Response(html,{headers:h});
 }
 export async function handleDevice({req,db,key,env,op,b,mac,session,respond}){
- const at=now(),release=await publishedRelease(env),origin=new URL(req.url).origin;
+ const at=now(),origin=new URL(req.url).origin;
  const bucket=await mac(key,'device-rate',req.headers.get('CF-Connecting-IP')||'unknown',op);
  const max=op==='device/token'?90:op==='device/code'?8:12;
  const r=await db.prepare('INSERT INTO rate_limits(bucket,window,count) VALUES(?,?,1) ON CONFLICT(bucket) DO UPDATE SET count=CASE WHEN window=excluded.window THEN count+1 ELSE 1 END,window=excluded.window WHERE window<>excluded.window OR count<? RETURNING count').bind(bucket,Math.floor(at/60),max).first();
  if(!r)return respond(unavailable(),429);
+ const release=await publishedRelease(env);
  if(op==='device/code'){
   if(!own(b,['client_id','scope','sequence'])||b.client_id!==CLIENT||b.scope!==SCOPE||b.sequence!==release.sequence)return respond(unavailable(),400);
   const d=random(),u=human(),dm=await mac(key,'device-code',d),um=await mac(key,'device-user-code',u);
