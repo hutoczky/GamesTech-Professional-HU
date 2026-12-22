@@ -99,7 +99,7 @@ await ff.locator('#show-register').click();
 await ff.locator('#register-form [name=displayName]').fill('Integrated synthetic');
 await ff.locator('#register-form [name=password]').fill(oldPassword);
 await ff.locator('#register-form [name=consent]').check();await ff.locator('#register-form button').click();
-const integratedId=await ff.locator('#save-id').innerText();const integratedCode=await ff.locator('#save-code').innerText();await ff.locator('#save-confirm').check();await ff.locator('#activate').click();
+await ff.locator('#save').waitFor({state:'visible'});const integratedId=await ff.locator('#save-id').innerText();const integratedCode=await ff.locator('#save-code').innerText();assert.match(integratedId,/^[a-f0-9]{32}$/);assert.match(normalizeRecoveryCode(integratedCode),/^[a-f0-9]{64}$/);await ff.locator('#save-confirm').check();await ff.locator('#activate').click();
 await ff.getByText('Központi fiók létrejött. Jelentkezz be.',{exact:true}).waitFor();
 await ff.locator('#login-form [name=password]').fill(oldPassword);await ff.locator('#login-form button').click();await fp.locator('.top-join.account-active').waitFor();
 assert.equal(await count(fp),0);await fp.locator('.continue-protected').click();
