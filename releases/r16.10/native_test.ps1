@@ -22,16 +22,13 @@ public static class NativeHub {
  public static string Text(IntPtr h){IntPtr r;var b=new StringBuilder(32768);return SendMessageTimeout(h,0x000D,(IntPtr)b.Capacity,b,2,1000,out r)==IntPtr.Zero?"":b.ToString();}
  public static IntPtr[] Children(IntPtr h){var a=new List<IntPtr>();EnumChildWindows(h,(c,l)=>{a.Add(c);return true;},IntPtr.Zero);return a.ToArray();}
  public static bool Ping(IntPtr h){IntPtr r;return !IsHungAppWindow(h)&&SendMessageTimeout(h,0,IntPtr.Zero,IntPtr.Zero,2,1000,out r)!=IntPtr.Zero;}
- public static bool Click(IntPtr h){IntPtr r;return SendMessageTimeout(h,0x00F5,IntPtr.Zero,IntPtr.Zero,2,1000,out r)!=IntPtr.Zero;}
+ [DllImport("user32.dll")]static extern IntPtr GetParent(IntPtr h);
+ [DllImport("user32.dll")]static extern int GetDlgCtrlID(IntPtr h);
+ public static bool Click(IntPtr h){IntPtr r;return SendMessageTimeout(GetParent(h),0x0111,(IntPtr)(GetDlgCtrlID(h)&0xffff),h,2,1000,out r)!=IntPtr.Zero;}
 }
 '@
-Add-Type -AssemblyName UIAutomationClient
-Add-Type -AssemblyName UIAutomationTypes
-function Invoke-HubButton([IntPtr]$handle){
- $element=[System.Windows.Automation.AutomationElement]::FromHandle($handle)
- $pattern=[System.Windows.Automation.InvokePattern]$element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
- $sw=[Diagnostics.Stopwatch]::StartNew();$pattern.Invoke();return ($sw.ElapsedMilliseconds -lt 1000)
-}
+# Send native BN_CLICKED to the WinForms parent; unlike BM_CLICK this is independent of foreground activation.
+function Invoke-HubButton([IntPtr]$handle){return [NativeHub]::Click($handle)}
 function Await([scriptblock]$test,[int]$seconds=20){
  $end=[DateTime]::UtcNow.AddSeconds($seconds)
  do{if(& $test){return};Start-Sleep -Milliseconds 100}while([DateTime]::UtcNow -lt $end)
