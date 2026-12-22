@@ -120,7 +120,7 @@
   };
 
   const accessMember = () => centralMember || getMember();
-  const centralEntry = () => centralEndpoint ? '<button type="button" class="secondary-action" data-auth-choice="central">Központi fiók – belépés / új fiók / jelszó-helyreállítás</button><p class="auth-copy">A központi fiók új gépen is elérhető. A korábbi helyi profil külön marad.</p>' : '';
+  const centralEntry = () => centralEndpoint ? '<button type="button" class="secondary-action" data-auth-choice="central">Központi fiók – új fiók / belépés</button><button type="button" class="secondary-action" data-auth-choice="central-reset">Központi fiók: elfelejtett jelszó (új gépen is)</button><p class="auth-copy">A központi fiók új gépen is elérhető. A korábbi helyi profil külön marad, és csak ugyanabban a böngészőben állítható vissza.</p>' : '';
   const storeSession = (account) => sessionStorage.setItem(SESSION_KEY, account.sessionRevision
     ? JSON.stringify([account.email, account.sessionRevision])
     : account.email);
@@ -271,7 +271,9 @@
       '</div>';
   };
 
-  const openCentralAuth = () => {
+  let centralInitialPage='login';
+  const openCentralAuth = (page='login') => {
+    centralInitialPage=page;
     if(!centralEndpoint)return;
     openModal('Központi GamesTech fiók','<iframe id="central-auth-frame" src="auth-service/candidate.html" title="Központi fiók kezelése" style="width:100%;height:min(66vh,640px);border:0"></iframe>', '<button type="button" class="back-auth secondary-action">← Helyi profil</button>'+(pendingProtectedUrl?'<button type="button" class="primary continue-protected">Folytatás a letöltéshez</button>':''),'auth-mode');
   };
@@ -323,7 +325,7 @@
         '</button>' +
       '</div>' +
       '<div class="local-security-note"><span class="note-dot"></span><p>Elfelejtetted a jelszavad? A fiókodnál korábban elmentett helyreállítási kulccsal új jelszót állíthatsz be ugyanebben a böngészőben.</p></div>' +
-      '<button type="button" class="secondary-action" data-auth-choice="forgot-password">Elfelejtett jelszó</button>' + centralEntry(),
+      '<button type="button" class="secondary-action" data-auth-choice="forgot-password">' + (centralEndpoint?'Helyi fiók: elfelejtett jelszó':'Elfelejtett jelszó') + '</button>' + centralEntry(),
       '',
       'auth-mode'
     );
@@ -377,7 +379,7 @@
           '<div class="input-shell"><span class="input-mark">••</span><input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="Jelszó"><button class="password-toggle" type="button" data-toggle-password="login-password" aria-label="Jelszó megjelenítése">Mutat</button></div>' +
         '</div>' +
         '<div class="local-security-note"><span class="note-dot"></span><p>A fiókod azon a böngészőn érhető el, ahol regisztráltál. Ha elfelejtetted a jelszavad, a korábban elmentett helyreállítási kulccsal új jelszót állíthatsz be.</p></div>' +
-        '<button type="button" class="secondary-action" data-auth-choice="forgot-password">Elfelejtett jelszó</button>' +
+        '<button type="button" class="secondary-action" data-auth-choice="forgot-password">' + (centralEndpoint?'Helyi fiók: elfelejtett jelszó':'Elfelejtett jelszó') + '</button>' +
         '<p class="form-error" id="login-error" role="alert"></p>' +
       '</form>',
       '<button type="button" class="back-auth secondary-action">← Vissza</button>' +
@@ -455,7 +457,10 @@
     const frame=document.getElementById('central-auth-frame');
     if(!centralEndpoint||!frame||e.source!==frame.contentWindow||e.origin!==location.origin)return;
     const data=e.data;
-    if(data?.kind==='gt-auth-ready'&&centralToken)frame.contentWindow.postMessage({kind:'gt-auth-resume',token:centralToken},location.origin);
+    if(data?.kind==='gt-auth-ready') {
+      if(centralInitialPage==='recover')frame.contentWindow.postMessage({kind:'gt-auth-show-recover'},location.origin);
+      else if(centralToken)frame.contentWindow.postMessage({kind:'gt-auth-resume',token:centralToken},location.origin);
+    }
     if(data?.kind==='gt-auth-session'&&/^[a-f0-9]{64}$/.test(data.token||'')){centralToken=data.token;centralMember=null;centralEpoch++;await refreshCentralSession();}
     if(data?.kind==='gt-auth-logout'){centralToken=null;centralMember=null;centralEpoch++;updateAccountUI();}
   });
@@ -531,6 +536,7 @@
     const authChoice = e.target.closest('[data-auth-choice]');
     if (authChoice) {
       if(authChoice.dataset.authChoice==='central')openCentralAuth();
+      if(authChoice.dataset.authChoice==='central-reset')openCentralAuth('recover');
       if (authChoice.dataset.authChoice === 'register') openRegistration();
       if (authChoice.dataset.authChoice === 'login') openLogin();
       if (authChoice.dataset.authChoice === 'forgot-password') openPasswordReset();

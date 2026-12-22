@@ -36,7 +36,9 @@ show('login');
 if(!api){document.querySelector('nav').hidden=true;for(const id of sections)q(id).hidden=true;status('A központi szolgáltatás még nincs engedélyezve. A helyi fiók változatlanul elérhető.');}
 if(api && parent!==window){
  window.addEventListener('message',async event=>{
-  if(event.origin!==hostOrigin||event.source!==parent||event.data?.kind!=='gt-auth-resume'||!/^[a-f0-9]{64}$/.test(event.data.token||''))return;
+  if(event.origin!==hostOrigin||event.source!==parent)return;
+  if(event.data?.kind==='gt-auth-show-recover'){show('recover');return;}
+  if(event.data?.kind!=='gt-auth-resume'||!/^[a-f0-9]{64}$/.test(event.data.token||''))return;
   token=event.data.token;
   try{await account();}catch{token=null;accountId=null;send('gt-auth-logout');show('login');}
  });

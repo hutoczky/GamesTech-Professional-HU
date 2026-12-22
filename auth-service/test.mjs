@@ -107,8 +107,8 @@ await fp.waitForFunction(()=>window.__downloads.length===1);
 assert.match((await fp.evaluate(()=>window.__downloads[0])),/R16\.10\.2_WINDOWS_LINUX\.zip$/);
 assert.equal(await fp.evaluate(()=>localStorage.getItem('gamestech_member_v2')),null);
 const second=await siteContext('192.0.2.12'),sp=second.p;
-await gate(sp);await sp.locator('[data-auth-choice="central"]').click();const sf=sp.frameLocator('#central-auth-frame');
-await sf.locator('#show-recover').click();await sf.locator('#recover-form [name=id]').fill(integratedId);await sf.locator('#recover-form [name=code]').fill(integratedCode);
+await gate(sp);await sp.locator('[data-auth-choice="central-reset"]').click();const sf=sp.frameLocator('#central-auth-frame');
+await sf.locator('#recover').waitFor({state:'visible'});await sf.locator('#recover-form [name=id]').fill(integratedId);await sf.locator('#recover-form [name=code]').fill(integratedCode);
 await sf.locator('#recover-form [name=password]').fill(newPassword);await sf.locator('#recover-form [name=confirm]').fill(newPassword);await sf.locator('#recover-form button').click();
 await sf.getByText('Új jelszó beállítva.',{exact:false}).waitFor();
 assert.equal(await count(sp),0);assert.equal(await sp.locator('.top-join.account-active').count(),0);
@@ -117,6 +117,16 @@ await sp.locator('.continue-protected').click();await sp.waitForFunction(()=>win
 assert.match((await sp.evaluate(()=>window.__downloads[0])),/R16\.10\.2_WINDOWS_LINUX\.zip$/);
 await gate(fp);await fp.locator('[data-auth-choice="login"]').waitFor();assert.equal(await count(fp),1,'revoked prior session must not open another download');
 assert.equal(await fp.locator('.top-join.account-active').count(),0);
+
+const legacy=await siteContext('192.0.2.13'),lp=legacy.p;await gate(lp);
+await lp.locator('[data-auth-choice="register"]').click();
+await lp.locator('#reg-name').fill('Legacy Test');await lp.locator('#reg-email').fill('legacy@example.invalid');await lp.locator('#reg-password').fill(oldPassword);await lp.locator('#registration-form [name=consent]').check();await lp.locator('button[form=registration-form]').click();
+await lp.waitForFunction(()=>window.__downloads.length===1);
+const legacyBefore=await lp.evaluate(()=>localStorage.getItem('gamestech_member_v2'));assert.ok(legacyBefore);
+await lp.locator('.top-join').click();await lp.locator('[data-auth-choice="central"]').click();await lp.frameLocator('#central-auth-frame').locator('#login').waitFor({state:'visible'});
+await lp.locator('.back-auth').click();await lp.locator('[data-auth-choice="recovery-key"]').waitFor();assert.equal(await lp.evaluate(()=>localStorage.getItem('gamestech_member_v2')),legacyBefore);
+await legacy.cx.close();
+
 await first.cx.close();await second.cx.close();
 console.log('PASS: real HU site integration, disabled config, no anonymous download, explicit central enrollment, clean-browser reset then login, original R16.10.2 pointer, revoked session denied.');
 
