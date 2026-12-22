@@ -51,10 +51,10 @@ try{
   const r=await mf.dispatchFetch(req.url(),{method:req.method(),headers,body:req.postDataBuffer()||undefined});
   await route.fulfill({status:r.status,headers:Object.fromEntries(r.headers),body:Buffer.from(await r.arrayBuffer())});
  });
- const p=await c.newPage();await p.goto(api+'/device');
+ const p=await c.newPage();await p.goto(api+'/device#code='+d.user_code);await p.waitForURL(api+'/device');assert.equal(await p.locator('#lookup [name=code]').inputValue(),d.user_code);assert.equal(new URL(p.url()).hash,'');
  await p.locator('#login [name=id]').fill(a.id);await p.locator('#login [name=password]').fill(a.password);
  await p.locator('#login button').click();await p.locator('#code').waitFor({state:'visible'});
- await p.locator('#lookup [name=code]').fill(d.user_code);await p.locator('#lookup button').click();await p.locator('#consent').waitFor({state:'visible'});
+ await p.locator('#lookup button').click();await p.locator('#consent').waitFor({state:'visible'});
  assert.match(await p.locator('#release').innerText(),/fixture-only-17/);
  assert.equal((await inspect(d,b)).status,400);assert.equal((await decide(d,b)).status,400);
  assert.deepEqual((await poll(d)).body,{status:'authorization_pending',access_token:null});
@@ -70,7 +70,7 @@ try{
  assert.equal((await use(token)).status,401);assert.deepEqual((await poll(d)).body,{status:'expired',access_token:null});
  assert.equal((await decide(d,b)).status,400);
  const entries=await db.prepare('SELECT * FROM device_requests').all();for(const row of entries.results){assert.ok(!JSON.stringify(row).includes(d.device_code));assert.ok(!JSON.stringify(row).includes(d.user_code));assert.ok(!JSON.stringify(row).includes(token));}
- console.log('PASS actual fresh browser central login and explicit scope consent; one-time concurrent poll/grant, wrong user/client/sequence/SHA, no plaintext storage');
+ console.log('PASS actual fresh browser cleared fragment/pre-fill, central login and explicit scope consent; one-time concurrent poll/grant, wrong user/client/sequence/SHA, no plaintext storage');
  const denied=await make();assert.equal((await inspect(denied,b)).status,200);assert.equal((await decide(denied,b,'deny')).status,200);assert.equal((await poll(denied)).body.status,'denied');
  const expiry=await make();await db.prepare("UPDATE device_requests SET expires_at=? WHERE state='pending'").bind(now()-1).run();assert.equal((await poll(expiry)).body.status,'expired');assert.equal((await inspect(expiry,b)).status,400);
  const revoked=await make();assert.equal((await inspect(revoked,b)).status,200);assert.equal((await decide(revoked,b)).status,200);
