@@ -42,7 +42,33 @@ fn runtime(exe:&Path,prefix:&Path,home:&Path)->Result<Command>{
     let compat=prefix.join("proton");f::reject_links(&compat)?;fs::create_dir_all(&compat)?;
     let mut c=Command::new(proton);c.arg("run").arg(exe).env("STEAM_COMPAT_CLIENT_INSTALL_PATH",steamroot).env("STEAM_COMPAT_DATA_PATH",compat).env("PROTON_LOG","0");Ok(c)
 }
+#[cfg(windows)]
+fn supported_codepage(cp:u32)->bool{matches!(cp,1250|65001)}
+#[cfg(windows)]
+fn windows_preflight()->Result<u32>{
+    let cp=unsafe{windows_sys::Win32::Globalization::GetACP()};
+    if !supported_codepage(cp){bail!("Elite Dangerous örökölt patcher: ez a Windows ANSI kódlap ({cp}) nem támogatott. A változatlan külső program csak magyar CP1250 vagy UTF-8 (65001) környezetben próbálható. Nem módosítjuk a rendszert vagy a játékfájlokat. A többi HUB-profil változatlan.")}
+    Ok(cp)
+}
+#[cfg(windows)]
+fn legacy_windows_process(exe:&Path,cwd:&Path,args:&[String],cp:u32)->Result<u32>{
+    use std::os::windows::process::CommandExt;use std::io::{Read,Write};use std::process::Stdio;
+    let mut child=Command::new(exe).args(args).current_dir(cwd).creation_flags(0x08000000).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    fn drain<R:Read>(mut src:R,cp:u32,err:bool)->Result<()>{
+        let mut b=[0u8;8192];loop{let n=src.read(&mut b)?;if n==0{break}
+            // CP1250 is single byte. UTF-8 remains raw and therefore split codepoints
+            // across pipe reads are not altered. Neither path changes the system locale.
+            let decoded=if cp==1250{Some(encoding_rs::WINDOWS_1250.decode_without_bom_handling(&b[..n]).0)}else{None};
+            let bytes=decoded.as_ref().map(|s|s.as_bytes()).unwrap_or(&b[..n]);
+            if err{let mut o=std::io::stderr().lock();let _=o.write_all(bytes);let _=o.flush();}else{let mut o=std::io::stdout().lock();let _=o.write_all(bytes);let _=o.flush();}
+        }Ok(())
+    }
+    let out=child.stdout.take().context("Hiányzó Elite stdout")?;let err=child.stderr.take().context("Hiányzó Elite stderr")?;
+    let a=std::thread::spawn(move||drain(out,cp,false));let b=std::thread::spawn(move||drain(err,cp,true));
+    let status=child.wait()?;a.join().map_err(|_|anyhow::anyhow!("Elite stdout megszakadt"))??;b.join().map_err(|_|anyhow::anyhow!("Elite stderr megszakadt"))??;Ok(status.code().unwrap_or(1)as u32)
+}
 pub fn run(action:&str,game:PathBuf,component:PathBuf)->Result<()>{
+    #[cfg(windows)] let cp=windows_preflight()?; // no game, backup or runtime writes before this guard
     let g=fs::canonicalize(game)?;let c=fs::canonicalize(component)?;
     if !f::checked_path(&g,Path::new("EDLaunch.exe"))?.is_file()||!f::checked_path(&g,Path::new("Products"))?.is_dir(){bail!("Nem Elite Dangerous főmappa")}
     let exe=verify(&c)?;let data=f::checked_path(&c,Path::new("data"))?;
@@ -55,7 +81,7 @@ pub fn run(action:&str,game:PathBuf,component:PathBuf)->Result<()>{
     println!("[INFO] Elite Dangerous: változatlan örökölt patcher, saját beágyazott Python 3.11. Külön Python telepítés nem szükséges.");
     // Preserve the exact existing CLI contract and the original backup directory.
     // The opaque legacy patcher's operation is not claimed to be a native Rust transaction.
-    #[cfg(windows)] let code=crate::elite_conpty::run(&exe,&c,&a,true,None)?.code;
+    #[cfg(windows)] let code=legacy_windows_process(&exe,&c,&a,cp)?;
     #[cfg(unix)] let code=cmd.args(a).current_dir(&c).env("PYTHONIOENCODING","utf-8").env("PYTHONUTF8","1").status()?.code().unwrap_or(1) as u32;
     if code!=0{bail!("Elite legacy patcher hibakód: {code}")}
     if crate::CANCELLED.load(std::sync::atomic::Ordering::SeqCst){bail!("Elite művelet megszakítása kérve; ellenőrizd a korábbi mentést.")}
@@ -70,17 +96,18 @@ pub fn run(action:&str,game:PathBuf,component:PathBuf)->Result<()>{
         assert_eq!(mode("diagnostics").unwrap(),"status");assert_eq!(mode("restore").unwrap(),"restore");
         #[cfg(unix)] assert!(a[2].starts_with("Z:\\"));
         #[cfg(windows)] {
-            // Real opaque unchanged release executable. ConPTY avoids the previously measured
-            // English Windows codepage crash without modifying the executable or OS locale.
-            let out=crate::elite_conpty::run(&p,&c,&["--help".into()],false,Some(std::time::Duration::from_secs(30))).unwrap();
-            let text=String::from_utf8_lossy(&out.text);assert_eq!(out.code,0,"{text}");assert!(text.contains("patch")&&text.contains("restore")&&text.contains("status")&&!text.contains("UnicodeEncodeError"),"{text}");
-            println!("PASS exact Elite legacy Windows help via native Unicode pseudoconsole");
+            assert!(supported_codepage(1250));assert!(supported_codepage(65001));assert!(!supported_codepage(1252));
             let game=g.join("Árvíz game fixture");let backup=g.join("Őrzött backup fixture");fs::create_dir_all(game.join("Products")).unwrap();fs::create_dir_all(&backup).unwrap();fs::write(game.join("EDLaunch.exe"),b"synthetic-original").unwrap();
-            for action in ["diagnostics","restore"]{
-                let out=crate::elite_conpty::run(&p,&c,&args(action,&game,&data,&backup).unwrap(),false,Some(std::time::Duration::from_secs(30))).unwrap();let text=String::from_utf8_lossy(&out.text);
-                assert!(!text.contains("UnicodeEncodeError")&&!text.contains("charmap"),"{text}");
-                assert_eq!(fs::read(game.join("EDLaunch.exe")).unwrap(),b"synthetic-original");
-                println!("Elite exact legacy {action} synthetic missing-game/backup fixture exit {} (no game files changed; real gameplay not verified)",out.code);
+            let cp=unsafe{windows_sys::Win32::Globalization::GetACP()};
+            if supported_codepage(cp){
+                assert_eq!(legacy_windows_process(&p,&c,&["--help".into()],cp).unwrap(),0);
+                println!("Elite exact legacy help executed on supported Windows ANSI code page {cp}; gameplay still not verified");
+            }else{
+                // Previous exact raw help and ConPTY trials both proved this opaque runtime
+                // crashes on cp1252 Hungarian text. The guard deliberately does not execute it.
+                for action in ["install","diagnostics","restore"]{let e=run(action,game.clone(),c.clone()).unwrap_err().to_string();assert!(e.contains(&cp.to_string())&&e.contains("nem támogatott"));}
+                assert_eq!(fs::read(game.join("EDLaunch.exe")).unwrap(),b"synthetic-original");assert_eq!(fs::read_dir(game.join("Products")).unwrap().count(),0);
+                println!("LEGACY LIMITATION: Elite Windows ANSI code page {cp} unsupported, all operations rejected before any game or backup writes. This is not a successful Elite patch.");
             }
         }
         #[cfg(unix)] {let _=p;}

@@ -106,14 +106,14 @@ def prepare(source,dest,code):
     write(planet_root/"START_LINUX.sh",b'#!/bin/sh\nset -eu\ncd -- "$(dirname -- "$0")"\nexec ../../GamesTech_HU_Professional_Hub_V2.0.34_Linux --planet\n',0o755)
     readme=("R16.10.3 INTERNAL – NOT FOR DISTRIBUTION\n"
       "This is a test-only package, not the current public version. R16.10.2 remains stable.\n"
-      "Elite Dangerous is the sole user-approved legacy exception: exact previous third-party patcher embeds Python 3.11; no separate system Python installation. Existing data and backup route retained. Linux needs Wine/Proton.\n"
+      "Elite Dangerous is the sole user-approved legacy exception: exact previous third-party patcher embeds Python 3.11; no separate system Python installation. Existing data and backup route retained. Linux needs existing Wine/Proton. Windows ANSI CP1250 or UTF-8 only; English CP1252 fails closed (opaque runtime known crash). Supported-locale actual gameplay remains unverified.\n"
       "AION 2 remains intentionally locked. Planet Crafter separate payload preserved; native GUI wrapper available; actual game-resource fixture pending.\n"
       "Peripeteia downloads exact official game-local plugin dependencies when absent; internet needed, no separate OS/.NET installation. Elite Linux uses existing Steam/Proton compatibility (or existing Wine). Production update signing key and registered device-auth service not provisioned. Native updater fails closed.\n"
       "Game-runtime and legacy migration parity is not fully proven. No release/public upload jobs.\n")
     write(dest/"README_INTERNAL.txt",readme.encode())
     write(dest/"MIGRATION_DATA_QA.json",json.dumps({"baseline_sha256":SHA,"retained_bundle":ret,"removed_runtime":omit,"retained_outer":retained_outer,"original_art_replacements":original_art,"elite_legacy_exception":True,"publish_allowed":False},ensure_ascii=False,indent=2).encode())
     bundle_sha=filehash(dest/"bundle.zip")
-    metadata={"schema":1,"version":"2.0.34-r16.10-3-native-rust-internal","name":"GamesTech HU Professional HUB R16.10.3 INTERNAL","game_profiles":15,"active_native_migration_test_profiles":13,"system_python_required":False,"python_free":False,"embedded_python_exception":"Elite Dangerous exact legacy PyInstaller Python 3.11","all_profiles_supported":False,"release_blocked":True,"production_update_ready":False,"bundle_sha256":bundle_sha,"linux_launcher":PLATFORMS[0],"windows_launcher":PLATFORMS[1]}
+    metadata={"schema":1,"version":"2.0.34-r16.10-3-native-rust-internal","name":"GamesTech HU Professional HUB R16.10.3 INTERNAL","game_profiles":15,"active_native_migration_test_profiles":13,"system_python_required":False,"python_free":False,"embedded_python_exception":"Elite Dangerous exact legacy PyInstaller Python 3.11","elite_windows_locale_limitation":True,"elite_windows_supported_codepages":[1250,65001],"elite_windows_actual_gameplay_verified":False,"all_profiles_supported":False,"release_blocked":True,"production_update_ready":False,"bundle_sha256":bundle_sha,"linux_launcher":PLATFORMS[0],"windows_launcher":PLATFORMS[1]}
     write(dest/"release_manifest.json",json.dumps(metadata,ensure_ascii=False,indent=2).encode())
     print(bundle_sha)
 if __name__=="__main__":

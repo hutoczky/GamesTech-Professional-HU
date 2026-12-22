@@ -20,7 +20,6 @@ mod scrap_watch;
 mod planet;
 mod dispatch;
 mod elite;
-#[cfg(windows)] mod elite_conpty;
 mod update_auth;
 mod update_handoff;
 use anyhow::{bail, Context, Result};

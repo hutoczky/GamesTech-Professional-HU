@@ -70,6 +70,7 @@ pub fn audit(root:PathBuf)->Result<i32>{
     for g in GROUPS{if !groups.contains(g){bail!("Hiányzó HUB adatcsoport: {g}")}}
     if !elite_exception{bail!("A jóváhagyott változatlan Elite kivétel hiányzik.")}
     println!("[OK] Jelölt SHA-256 és komponens-adatok; kizárólag az Elite örökölt patcher tartalmaz beágyazott Python 3.11-et.");
+    println!("[KORLÁTOZÁS] Elite Windows ANSI CP1250/UTF-8 előfeltétel; egyéb kódlapon nincs játékfájl-módosítás. Támogatott kódlapon játékbeli teszt még szükséges.");
     println!("[MEGÁLLÍTÁS] Belső jelölt: éles aláírás, hitelesítés és teljes kiadási ellenőrzés hiányzik.");Ok(33)
 }
 pub fn run(root:PathBuf,id:&str,action:&str,game:PathBuf)->Result<i32>{

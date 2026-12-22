@@ -291,9 +291,9 @@ static void render_visual_card(const VisualCard *v){
  rectscale(367,287,389,39,0x07131e,v->accent);textfit(379,312,v->note,365,0xffffff,f_small);
  textfit(367,361,v->theme,403,0xffffff,f_small);
  linescale(367,385,755,385,0x29617a);
- textfit(367,421,selected==10?"Windows / Linux (Wine/Proton)":"Windows / Linux",405,0xc3e8f2,f_title);
- textfit(367,450,selected==10?"Beágyazott Python 3.11 • kivétel":"Ellenőrizhető telepítés és visszaállítás",405,0x9ec9da,f_small);
- textfit(367,495,"KÖZÖSSÉGI FORDÍTÁS",405,v->accent,f_small);
+ textfit(367,421,selected==10?"Windows CP1250 / UTF-8":"Windows / Linux",405,0xc3e8f2,f_title);
+ textfit(367,450,selected==10?"Linux: meglévő Proton / Wine":"Ellenőrizhető telepítés és visszaállítás",405,0x9ec9da,f_small);
+ textfit(367,495,selected==10?"BEÁGYAZOTT PYTHON 3.11 • KIVÉTEL":"KÖZÖSSÉGI FORDÍTÁS",405,v->accent,f_small);
  rectscale(802,134,697,396,0x04101a,0x28586e);fit_image(&hero,808,140,685,384);frameaccent(802,134,697,396,v->accent);
  if(!hero.pixels)textfit(875,340,"Játékkép nem érhető el",580,0xaec6d4,f_title);
  textfit(808,555,"JÁTÉK IHLETTE ILLUSZTRÁCIÓ • ELŐNÉZET",685,0x8cdfeb,f_small);

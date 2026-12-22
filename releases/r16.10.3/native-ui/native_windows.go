@@ -273,8 +273,8 @@ func (x *app) renderVisual(dc uintptr,v *visualCard){
  x.labelAt(dc,367,245,405,31,"MAGYAR FORDÍTÁS TELEPÍTŐ",x.font,v.accent)
  x.panel(dc,367,287,389,39,0x07131E,v.accent);x.labelAt(dc,379,291,365,31,v.note,x.smallFont,0xFFFFFF)
  x.labelAt(dc,367,338,403,34,v.theme,x.smallFont,0xFFFFFF);fill(dc,x.rr(367,385,388,1),0x29617A)
- if x.selected==10{x.labelAt(dc,367,395,405,34,"Windows / Linux (Wine/Proton)",x.font,0xC3E8F2);x.labelAt(dc,367,431,405,34,"Beágyazott Python 3.11 • kivétel",x.smallFont,0x9EC9DA)}else{x.labelAt(dc,367,395,405,34,"Windows / Linux",x.font,0xC3E8F2);x.labelAt(dc,367,431,405,34,"Ellenőrizhető telepítés és visszaállítás",x.smallFont,0x9EC9DA)}
- x.labelAt(dc,367,472,405,32,"KÖZÖSSÉGI FORDÍTÁS",x.smallFont,v.accent)
+ if x.selected==10{x.labelAt(dc,367,395,405,34,"Windows CP1250 / UTF-8",x.font,0xC3E8F2);x.labelAt(dc,367,431,405,34,"Linux: meglévő Proton / Wine",x.smallFont,0x9EC9DA)}else{x.labelAt(dc,367,395,405,34,"Windows / Linux",x.font,0xC3E8F2);x.labelAt(dc,367,431,405,34,"Ellenőrizhető telepítés és visszaállítás",x.smallFont,0x9EC9DA)}
+ if x.selected==10{x.labelAt(dc,367,472,405,32,"BEÁGYAZOTT PYTHON 3.11 • KIVÉTEL",x.smallFont,v.accent)}else{x.labelAt(dc,367,472,405,32,"KÖZÖSSÉGI FORDÍTÁS",x.smallFont,v.accent)}
  x.panel(dc,802,134,697,396,0x04101A,0x28586E);blit(dc,x.rr(808,140,685,384),x.hero,true);x.accent(dc,802,134,697,396,v.accent)
  if x.hero==nil{x.labelAt(dc,875,305,580,60,"Játékkép nem érhető el",x.font,0xAEC6D4)}
  x.labelAt(dc,808,535,685,34,"JÁTÉK IHLETTE ILLUSZTRÁCIÓ • ELŐNÉZET",x.smallFont,0x8CDFEB)
