@@ -1,3 +1,4 @@
+import {devicePage,handleDevice,publishedRelease} from './device.mjs';
 const ORIGIN = 'https://hutoczky.github.io';
 const enc = new TextEncoder();
 const idOk = x => typeof x === 'string' && /^[a-f0-9]{32}$/.test(x);
@@ -51,14 +52,25 @@ async function session(req,db,key) {
 }
 export default {
  async fetch(req,env,ctx){
-  const origin=req.headers.get('origin')||'';
-  if(origin!==ORIGIN)return response(fail,403,'');
+  const origin=req.headers.get('origin')||'',url=new URL(req.url),op=url.pathname.replace(/^\/v1\//,'');
+  const nativeOps=['device/code','device/token','hub/update/grant'],deviceBrowserOps=['device/inspect','device/decision'];
+  const deviceOrigin=typeof env.AUTH_ORIGIN==='string'&&/^https:\/\/[A-Za-z0-9.-]+$/.test(env.AUTH_ORIGIN)&&env.AUTH_ORIGIN===url.origin;
+  const native=nativeOps.includes(op),browserDevice=deviceBrowserOps.includes(op);
+  if(req.method==='GET'&&deviceOrigin&&url.pathname==='/device'&&!url.search)return devicePage();
+  if(req.method==='GET'&&deviceOrigin&&url.pathname==='/v1/hub/update/capabilities'&&!url.search){
+   if(!secretOk(env.AUTH_PEPPER)||!secretOk(env.UPDATE_PUBLIC_KEY_HEX)||!env.AUTH_DB)return response(fail,503,'');
+   let release=null;try{await env.AUTH_DB.prepare('SELECT device_mac FROM device_requests LIMIT 0').all();await env.AUTH_DB.prepare('SELECT id FROM accounts LIMIT 0').all();release=await publishedRelease(env)}catch{}
+   return response({schema:1,channel:'stable',protocol:'device-code-v1',scope:'hub:update:download',public_key_hex:env.UPDATE_PUBLIC_KEY_HEX,release_ready:!!release,sequence:release?.sequence??null},200,'');
+  }
+  if(native||browserDevice){
+   if(!deviceOrigin||url.search||native&&origin!==''||browserDevice&&origin!==env.AUTH_ORIGIN)return response(fail,403,'');
+  }else if(origin!==ORIGIN&&!(deviceOrigin&&origin===env.AUTH_ORIGIN&&op==='login'))return response(fail,403,'');
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Access-Control-Max-Age':'600','Vary':'Origin','Cache-Control':'no-store'}});
   if(req.method!=='POST')return response(fail,405);
-  const op=new URL(req.url).pathname.replace(/^\/v1\//,'');
-  if(!['register','login','recover','session','logout','recovery-rotate'].includes(op))return response(fail,404);
+  if(!native&&!browserDevice&&!['register','login','recover','session','logout','recovery-rotate'].includes(op))return response(fail,404);
   try{
    const b=await body(req); const db=env.AUTH_DB;const key=await macKey(env);const id=b.id;
+   if(native||browserDevice)return await handleDevice({req,db,key,env,op,b,mac,session,respond:(x,status=200)=>response(x,status,'')});
    if(!await rate(db,key,req,id,op))return response(fail,429);
    if(op==='register'){
     if(!idOk(id)||!secretOk(b.credential)||!secretOk(b.recoveryCode)||typeof b.displayName!=='string'||!b.displayName.trim()||b.displayName.length>100)return response(fail,400);
@@ -98,6 +110,7 @@ export default {
   // bounded retention maintenance; never delete active account records
   const db=env.AUTH_DB;await db.batch([
     db.prepare('DELETE FROM sessions WHERE token_mac IN (SELECT token_mac FROM sessions WHERE expires_at<? LIMIT 1000)').bind(now()),
+    db.prepare('DELETE FROM device_requests WHERE device_mac IN (SELECT device_mac FROM device_requests WHERE expires_at<? LIMIT 1000)').bind(now()),
     db.prepare('DELETE FROM rate_limits WHERE bucket IN (SELECT bucket FROM rate_limits WHERE window<? LIMIT 1000)').bind(Math.floor(now()/60)-1440)
   ]);
  }

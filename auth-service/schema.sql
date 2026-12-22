@@ -20,3 +20,22 @@ CREATE TABLE IF NOT EXISTS rate_limits (
  count INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS rate_expiry ON rate_limits(window);
+
+CREATE TABLE IF NOT EXISTS device_requests (
+ device_mac TEXT PRIMARY KEY NOT NULL,
+ user_mac TEXT NOT NULL UNIQUE,
+ client_id TEXT NOT NULL,
+ scope TEXT NOT NULL,
+ sequence INTEGER NOT NULL,
+ release_digest TEXT NOT NULL,
+ expires_at INTEGER NOT NULL,
+ next_poll_at INTEGER NOT NULL,
+ state TEXT NOT NULL CHECK(state IN ('pending','approved','denied','consumed')),
+ account_id TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+ generation INTEGER,
+ session_mac TEXT,
+ access_mac TEXT UNIQUE,
+ access_expires_at INTEGER,
+ grant_used INTEGER NOT NULL DEFAULT 0 CHECK(grant_used IN (0,1))
+);
+CREATE INDEX IF NOT EXISTS device_requests_expiry ON device_requests(expires_at);
