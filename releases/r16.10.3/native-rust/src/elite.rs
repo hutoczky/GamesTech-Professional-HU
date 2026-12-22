@@ -56,7 +56,7 @@ pub fn run(action:&str,game:PathBuf,component:PathBuf)->Result<()>{
     println!("[INFO] Elite Dangerous: változatlan örökölt patcher, saját beágyazott Python 3.11. Külön Python telepítés nem szükséges.");
     // Preserve the exact existing CLI contract and the original backup directory.
     // The opaque legacy patcher's operation is not claimed to be a native Rust transaction.
-    let status=cmd.args(a).current_dir(&c).env("PYTHONIOENCODING","utf-8").status()?;
+    let status=cmd.args(a).current_dir(&c).env("PYTHONIOENCODING","utf-8").env("PYTHONUTF8","1").status()?;
     if !status.success(){bail!("Elite legacy patcher hibakód: {:?}",status.code())}
     if crate::CANCELLED.load(std::sync::atomic::Ordering::SeqCst){bail!("Elite művelet megszakítása kérve; ellenőrizd a korábbi mentést.")}
     println!("[OK] Elite Dangerous {}",match action{"install"=>"Fordítás telepítve","restore"=>"eredeti állapot visszaállítva",_=>"állapotellenőrzés befejezve"});Ok(())
@@ -72,7 +72,7 @@ pub fn run(action:&str,game:PathBuf,component:PathBuf)->Result<()>{
         #[cfg(windows)] {
             // Exact existing release executable, help only: does not touch any game installation.
             let mut cmd=Command::new(p);use std::os::windows::process::CommandExt;cmd.creation_flags(0x08000000);
-            let out=cmd.arg("--help").current_dir(&c).output().unwrap();assert!(out.status.success(),"{}",String::from_utf8_lossy(&out.stderr));
+            let out=cmd.arg("--help").current_dir(&c).env("PYTHONIOENCODING","utf-8").env("PYTHONUTF8","1").output().unwrap();assert!(out.status.success(),"{}",String::from_utf8_lossy(&out.stderr));
             let text=String::from_utf8_lossy(&out.stdout);assert!(text.contains("patch")&&text.contains("restore")&&text.contains("status"),"{text}");
         }
         #[cfg(unix)] {let _=p;}

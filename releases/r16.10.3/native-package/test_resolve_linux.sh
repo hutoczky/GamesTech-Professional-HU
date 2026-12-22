@@ -27,3 +27,16 @@ for id in dune honeycomb starfield subnautica2 tlc scrap myst4 myst5 7dtd peripe
  echo "PASS Linux exact package resolver $id"
 done
 ! "$GT_HUB_ROOT/dispatch_linux.sh" install aion2 "$base/aion2 fixture"
+
+g="$base/beamng fixture";u="$base/beamng-user";mkdir -p "$u"
+printf '{"ui.career.tutorial.popup.button.previous":"Previous","fixture.unknown":"Unknown"}' > "$g/locales/translations/en-US/careerTutorial.translations.json"
+printf '{"fixture.main":"Original"}' > "$g/locales/translations/en-US/main.translation.json"
+orig="$(sha256sum "$g/locales/translations/en-US/careerTutorial.translations.json" | cut -d' ' -f1)"
+export GAMESTECH_BEAMNG_USERFOLDER="$u"
+"$GT_HUB_ROOT/dispatch_linux.sh" install beamng "$g"
+grep -q 'Előző' "$u/locales/translations/en-US/careerTutorial.translations.json"
+grep -q 'Unknown' "$u/locales/translations/en-US/careerTutorial.translations.json"
+test "$(sha256sum "$g/locales/translations/en-US/careerTutorial.translations.json" | cut -d' ' -f1)" = "$orig"
+"$GT_HUB_ROOT/dispatch_linux.sh" restore beamng "$g"
+test ! -e "$u/locales/translations/en-US/careerTutorial.translations.json"
+echo 'PASS unchanged native BeamNG actual user-folder overlay and exact original restore'

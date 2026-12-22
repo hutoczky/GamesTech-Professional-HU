@@ -38,6 +38,8 @@ fn extract_inner(zip:&Path,stage:&Path,group:&str,hash:&str)->Result<PathBuf>{
 fn group(id:&str)->&str{match id{"subnautica2"|"tlc"=>"subtlc",_=>id}}
 fn native_beam(action:&str,g:&Path,c:&Path)->Result<()>{
     let exe=f::checked_path(c,Path::new(if cfg!(windows){"beamng_windows.exe"}else{"beamng_linux"}))?;
+    let hash=if cfg!(windows){"817c5e0b6a95f0c9aa1071b6d43fa36557c405a2c4ebefa9b747877598fbb807"}else{"1b5f3469250e9f4f62bf55a3003bb83a597057c605b40804cb47a83f3ef0aada"};
+    if f::sha_file(&exe)?!=hash{bail!("BeamNG változatlan natív komponens SHA eltérés")}
     #[cfg(unix)]{use std::os::unix::fs::PermissionsExt;fs::set_permissions(&exe,fs::Permissions::from_mode(0o700))?;}
     let status=std::process::Command::new(exe).args(["--action",action,"--game"]).arg(g).status()?;
     if !status.success(){bail!("Natív BeamNG backend hibakód: {:?}",status.code())}Ok(())

@@ -27,6 +27,18 @@ try{
   if ($LASTEXITCODE -ne 0 -or ($actual | Select-Object -Last 1) -ne (Get-Item $g).FullName){throw "Exact package Windows resolver failed: $id"}
   "PASS Windows exact package resolver $id"
  }
+ $g=Join-Path $base 'beamng fixture';$u=Join-Path $base 'beamng-user';Dir-Marker $u
+ $original=Join-Path $g 'locales/translations/en-US/careerTutorial.translations.json'
+ [IO.File]::WriteAllText($original,'{"ui.career.tutorial.popup.button.previous":"Previous","fixture.unknown":"Unknown"}')
+ [IO.File]::WriteAllText((Join-Path $g 'locales/translations/en-US/main.translation.json'),'{"fixture.main":"Original"}')
+ $orig=(Get-FileHash $original -Algorithm SHA256).Hash
+ $env:GAMESTECH_BEAMNG_USERFOLDER=$u
+ & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $env:GT_HUB_ROOT 'gamestech_worker_windows.ps1') -GameId beamng -Action install -Game $g
+ $overlay=Join-Path $u 'locales/translations/en-US/careerTutorial.translations.json'
+ if ($LASTEXITCODE -ne 0 -or !([IO.File]::ReadAllText($overlay).Contains('Előző')) -or !([IO.File]::ReadAllText($overlay).Contains('Unknown')) -or (Get-FileHash $original -Algorithm SHA256).Hash -ne $orig){throw 'Native BeamNG exact overlay failed'}
+ & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $env:GT_HUB_ROOT 'gamestech_worker_windows.ps1') -GameId beamng -Action restore -Game $g
+ if ($LASTEXITCODE -ne 0 -or (Test-Path -LiteralPath $overlay)){throw 'Native BeamNG exact restore failed'}
+ 'PASS unchanged native BeamNG actual user-folder overlay and exact original restore'
  & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $env:GT_HUB_ROOT 'gamestech_worker_windows.ps1') -GameId aion2 -Action install -Game (Join-Path $base 'aion2 fixture') 2>$null
  if ($LASTEXITCODE -eq 0){throw 'Intentional AION2 lock removed'}
 } finally {Remove-Item -LiteralPath $base -Recurse -Force}
