@@ -68,6 +68,12 @@ jobs:
           $hub=(Get-ChildItem -LiteralPath $dest -Directory | Select-Object -First 1).FullName
           & powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File releases/r16.10.2/native_test.ps1 -Hub $hub -Slow
           if($LASTEXITCODE -ne 0){throw 'Native slow worker test failed'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r16102-native-window-evidence
+          path: ${{ runner.temp }}/r16102-native-window.png
+          if-no-files-found: ignore
   linux:
     needs: package
     runs-on: ubuntu-latest

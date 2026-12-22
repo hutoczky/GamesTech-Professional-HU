@@ -34,7 +34,7 @@ const (
  bsOwnerDraw=0x0000000B; lbsNotify=0x0001; lbsOwnerDrawFixed=0x0010; lbsHasStrings=0x0040; lbsNoIntegralHeight=0x0100
  esAutoHScroll=0x80; esMultiLine=0x0004; esAutoVScroll=0x40; esReadOnly=0x0800
  idList=100; idPath=101; idName=102; idStatus=103; idDetail=104; idProgress=105
- idDetect=111; idBrowse=112; idInstall=113; idDiagnostics=114; idRestore=115; idExit=116; idAbout=117; idHelp=118; idPreview=119; idPreviewClose=120; idLog=121; idUpdate=122
+ idDetect=111; idBrowse=112; idInstall=113; idDiagnostics=114; idRestore=115; idExit=116; idAbout=117; idHelp=118; idPreview=119; idPreviewClose=120; idLog=121; idUpdate=122; idBanner=123; idNotice=124; idIconNotice=125
 )
 type game struct {id,name,version string}
 var games=[]game{
@@ -97,6 +97,8 @@ var pFont=g.NewProc("CreateFontW")
 var pStretch=g.NewProc("StretchDIBits")
 var pGetModule=k.NewProc("GetModuleHandleW")
 var pThread=k.NewProc("GetCurrentThreadId")
+var pSetProp=u.NewProc("SetPropW")
+var pRemoveProp=u.NewProc("RemovePropW")
 
 type rect struct {left,top,right,bottom int32}
 type point struct{x,y int32}
@@ -119,7 +121,7 @@ func (t *tail) Write(b []byte)(int,error){
 func (t *tail) text()string{t.mu.Lock();defer t.mu.Unlock();return strings.ToValidUTF8(string(t.b),"�")}
 type app struct{
  root,logs,powershell string;hwnd,instance,brush,font,smallFont uintptr;thread uintptr
- controls map[int]uintptr; selected int;paths [15]string;w,h int32;preview bool
+ controls map[int]uintptr; selected int;paths [15]string;w,h int32;preview bool;fontHeight,smallHeight int32
  thumbs [15]*bitmap;bg *bitmap;bgIndex int;imgRequests chan int;images chan imageResult;results chan jobResult
  busy *job;next uint64;closing bool;status,detail string
 }
@@ -154,19 +156,30 @@ func (x *app) createControls(){
  control("STATIC","",idStatus,0)
  control("EDIT","",idDetail,wsBorder|wsVScroll|esMultiLine|esAutoVScroll|esReadOnly)
  control("STATIC","",idProgress,0)
+ control("STATIC","",idBanner,0)
+ control("STATIC","",idNotice,0)
+ control("STATIC","",idIconNotice,0)
  for _,b:=range []struct{id int;label string}{
   {idDetect,"AUTOMATIKUS FELISMERÉS"},{idBrowse,"TALLÓZÁS"},{idInstall,"TELEPÍTÉS"},{idDiagnostics,"ELLENŐRZÉS"},{idRestore,"VISSZAÁLLÍTÁS / ELTÁVOLÍTÁS"},{idExit,"KILÉPÉS"},{idAbout,"NÉVJEGY"},{idHelp,"SÚGÓ"},{idPreview,"KÉP ELŐNÉZET"},{idPreviewClose,"BEZÁRÁS (ESC)"},{idLog,"NAPLÓ"},{idUpdate,"FRISSÍTÉS"},
  }{control("BUTTON",b.label,b.id,wsTabStop|bsOwnerDraw)}
- x.font=font(-18,true);x.smallFont=font(-15,false)
- for id,h:=range x.controls{f:=x.font;if id==idDetail||id==idList{f=x.smallFont};send(h,wmSetFont,f,1)}
+ x.resizeFonts(1536)
  pShow.Call(x.controls[idPreviewClose],0)
  x.selectGame(0)
  x.layout()
+}
+func (x *app) resizeFonts(width int32){
+ fh,sh:=-18*width/1536,-15*width/1536
+ if fh > -11{fh=-11};if sh > -10{sh=-10};if fh < -22{fh=-22};if sh < -18{sh=-18}
+ if x.fontHeight==fh&&x.smallHeight==sh&&x.font!=0&&x.smallFont!=0{return}
+ oldF,oldS:=x.font,x.smallFont;x.font=font(fh,true);x.smallFont=font(sh,false);x.fontHeight=fh;x.smallHeight=sh
+ for id,h:=range x.controls{f:=x.font;if id==idDetail||id==idList||id==idNotice||id==idIconNotice{f=x.smallFont};send(h,wmSetFont,f,1)}
+ for _,f:=range []uintptr{oldF,oldS}{if f!=0{pDelete.Call(f)}}
 }
 func (x *app) layout(){
  uiThread();if len(x.controls)==0{return}
  var rc rect;pClient.Call(x.hwnd,uintptr(unsafe.Pointer(&rc)));x.w=rc.right;x.h=rc.bottom
  if x.w<1||x.h<1{return}
+ x.resizeFonts(x.w)
  sx:=func(v int32)uintptr{return uintptr(v*x.w/1536)}
  sy:=func(v int32)uintptr{return uintptr(v*x.h/1024)}
  move:=func(id int,l,t,w,h int32){pMove.Call(x.controls[id],sx(l),sy(t),sx(w),sy(h),1)}
@@ -179,6 +192,7 @@ func (x *app) layout(){
  move(idUpdate,1045,56,145,42);move(idAbout,1200,56,122,42);move(idHelp,1333,56,120,42)
  move(idLog,593,766,124,29);move(idStatus,341,800,540,32);move(idDetail,341,833,540,80);move(idProgress,341,915,540,26)
  move(idPreviewClose,1231,42,235,49)
+ bannerY:=int32(321);if x.selected==3{bannerY=292};move(idBanner,418,bannerY,288,38);move(idNotice,410,365,560,94);move(idIconNotice,402,524,190,26)
  pInvalidate.Call(x.hwnd,0,0)
 }
 func loadPNG(path string)*bitmap{
@@ -199,7 +213,7 @@ func (x *app) loadImages(){
 func (x *app) requestImage(i int){select{case <-x.imgRequests:default:};select{case x.imgRequests<-i:default:}}
 func (x *app) selectGame(i int){
  if i<0||i>=len(games)||x.busy!=nil{return}
- x.selected=i;x.bg=nil;x.bgIndex=-1
+ x.selected=i;x.bg=nil;x.bgIndex=-1;pRemoveProp.Call(x.hwnd,ptr(utf("GamesTechImageReady")))
  x.label(idName,games[i].name+"   /   "+games[i].version);x.label(idPath,x.paths[i])
  switch games[i].id{
  case "dune":x.setStatus("Dune 1.6.05.0 előzetes","Kizárólag Steam build 27415414.")
@@ -207,7 +221,21 @@ func (x *app) selectGame(i int){
  case "beamng":x.setStatus("BeamNG – részleges magyarítás","30 343 magyar rekord. A fordítás nem teljes.")
  default:x.setStatus("Készen áll.","Az automatikus felismerés csak gombnyomásra indul.")
  }
- x.requestImage(i);pInvalidate.Call(x.hwnd,0,0)
+ x.refreshBadges();x.layout();x.requestImage(i);pInvalidate.Call(x.hwnd,0,0)
+}
+func (x *app) refreshBadges(){
+ showBanner,showNotice:=true,true
+ switch games[x.selected].id{
+ case "dune":x.label(idBanner,"1.6.05.0 – ELŐZETES");x.label(idNotice,"Steam build 27415414.\r\nMás buildre nem telepíthető.\r\nJátékpróba szükséges.")
+ case "subnautica2":x.label(idBanner,"TAR TREK – ELŐZETES");x.label(idNotice,"6 627 feldolgozott rekord.\r\nIoStore tesztkiadás.\r\nJátékpróba szükséges.")
+ case "beamng":x.label(idBanner,"R99 – RÉSZLEGES");x.label(idNotice,"30 343 magyar rekord.\r\n1 213 szándékosan változatlan.\r\n67 lezáratlan; játékpróba szükséges.")
+ case "scrap":x.label(idBanner,"V5.4 – AUTO-REPAIR");showNotice=false
+ default:showBanner=false;showNotice=false
+ }
+ x.label(idIconNotice,"Előzetes")
+ if x.preview{showBanner=false;showNotice=false}
+ visible:=func(id int,ok bool){state:=uintptr(0);if ok{state=5};pShow.Call(x.controls[id],state)}
+ visible(idBanner,showBanner);visible(idNotice,showNotice);visible(idIconNotice,showNotice)
 }
 func fill(dc uintptr,r rect,c uint32){b,_,_:=pBrush.Call(colorref(c));pFill.Call(dc,uintptr(unsafe.Pointer(&r)),b);pDelete.Call(b)}
 func drawText(dc uintptr,r rect,s string,format uintptr,f uintptr,c uint32){
@@ -222,10 +250,13 @@ func blit(dc uintptr,r rect,b *bitmap,fit bool){
  pStretch.Call(dc,uintptr(r.left),uintptr(r.top),uintptr(w),uintptr(h),0,0,uintptr(b.w),uintptr(b.h),uintptr(unsafe.Pointer(&b.data[0])),uintptr(unsafe.Pointer(&bi)),0,0xCC0020)
  runtime.KeepAlive(b)
 }
-func (x *app) paint(){
- var ps paintStruct;dc,_,_:=pBeginPaint.Call(x.hwnd,uintptr(unsafe.Pointer(&ps)));defer pEndPaint.Call(x.hwnd,uintptr(unsafe.Pointer(&ps)))
+func (x *app) render(dc uintptr){
  rc:=rect{0,0,x.w,x.h};fill(dc,rc,0x020A13)
  if x.preview{r:=rect{20,55,x.w-20,x.h-20};blit(dc,r,x.bg,true)}else{blit(dc,rc,x.bg,false)}
+}
+func (x *app) paint(){
+ var ps paintStruct;dc,_,_:=pBeginPaint.Call(x.hwnd,uintptr(unsafe.Pointer(&ps)));defer pEndPaint.Call(x.hwnd,uintptr(unsafe.Pointer(&ps)))
+ x.render(dc)
 }
 func (x *app) drawItem(di *drawItem)uintptr{
  if di==nil{return 0}
@@ -248,7 +279,7 @@ func (x *app) drawItem(di *drawItem)uintptr{
 func (x *app) previewToggle(show bool){
  if show&&x.busy!=nil{return};x.preview=show
  for id,h:=range x.controls{if (show&&id==idPreviewClose)||(!show&&id!=idPreviewClose){pShow.Call(h,5)}else{pShow.Call(h,0)}}
- pInvalidate.Call(x.hwnd,0,0)
+ x.refreshBadges();pInvalidate.Call(x.hwnd,0,0)
 }
 func confirm(s,caption string,flags uintptr)bool{v,_,_:=pMsgBox.Call(a.hwnd,ptr(utf(s)),ptr(utf(caption)),flags);return v==6}
 func (x *app) startMode(mode string){
@@ -280,7 +311,7 @@ func (x *app) runJob(ctx context.Context,j *job,path string){
  if j.mode=="auto"{script="gamestech_detect_windows.ps1";args=[]string{"-Id",games[j.idx].id}}
  if j.mode=="browse"{script="gamestech_browse_windows.ps1";args=nil}
  full:=append([]string{"-NoProfile","-NonInteractive","-STA","-ExecutionPolicy","Bypass","-File",filepath.Join(x.root,script)},args...)
- if e:=os.MkdirAll(x.logs,0700);e==nil{tag:=games[j.idx].id+"_"+time.Now().Format("20060102_150405_000")+"_"+fmt.Sprint(j.token);j.out.file,_=os.OpenFile(filepath.Join(x.logs,tag+".out.log"),os.O_CREATE|os.O_WRONLY|os.O_EXCL,0600);j.err.file,_=os.OpenFile(filepath.Join(x.logs,tag+".err.log"),os.O_CREATE|os.O_WRONLY|os.O_EXCL,0600)}else{_,_=j.err.Write([]byte("Naplómappa: "+e.Error()+"\n"))}
+ if e:=os.MkdirAll(x.logs,0700);e==nil{tag:=games[j.idx].id+"_"+time.Now().Format("20060102_150405.000000000")+"_"+fmt.Sprint(os.Getpid())+"_"+fmt.Sprint(j.token);j.out.file,_=os.OpenFile(filepath.Join(x.logs,tag+".out.log"),os.O_CREATE|os.O_WRONLY|os.O_EXCL,0600);j.err.file,_=os.OpenFile(filepath.Join(x.logs,tag+".err.log"),os.O_CREATE|os.O_WRONLY|os.O_EXCL,0600)}else{_,_=j.err.Write([]byte("Naplómappa: "+e.Error()+"\n"))}
  cmd:=exec.CommandContext(ctx,x.powershell,full...);cmd.Dir=x.root;cmd.SysProcAttr=&syscall.SysProcAttr{HideWindow:true,CreationFlags:0x08000000};cmd.WaitDelay=2*time.Second;cmd.Stdin=nil;cmd.Stdout=j.out;cmd.Stderr=j.err
  e:=cmd.Run();if e==nil{res.code=0}else if ex,ok:=e.(*exec.ExitError);ok{res.code=ex.ExitCode()}else{_,_=j.err.Write([]byte(e.Error()+"\n"))}
  if j.out.file!=nil{j.out.file.Close()};if j.err.file!=nil{j.err.file.Close()}
@@ -312,7 +343,7 @@ func (x *app) finishJob(r jobResult){
 }
 func (x *app) pump(){
  for {select{case im:=<-x.images:
-  if im.thumbnail{x.thumbs[im.idx]=im.img;pInvalidate.Call(x.controls[idList],0,0)}else if im.idx==x.selected{x.bg=im.img;x.bgIndex=im.idx;pInvalidate.Call(x.hwnd,0,0)}
+  if im.thumbnail{x.thumbs[im.idx]=im.img;pInvalidate.Call(x.controls[idList],0,0)}else if im.idx==x.selected{x.bg=im.img;x.bgIndex=im.idx;if im.img!=nil{pSetProp.Call(x.hwnd,ptr(utf("GamesTechImageReady")),uintptr(im.idx+1))};pInvalidate.Call(x.hwnd,0,0)}
  case result:=<-x.results:x.finishJob(result)
  default:return}}
 }
@@ -331,6 +362,7 @@ func wndProc(h uintptr,m uint32,w,l uintptr)uintptr{
  case wmErase:return 1
  case wmSize:if a.hwnd!=0{a.layout()};return 0
  case wmPaint:if a.hwnd!=0{a.paint();return 0}
+ case 0x0318:if a.hwnd!=0&&w!=0{a.render(w);return 0}
  case wmMeasureItem:if l!=0{q:=(*measureItem)(unsafe.Pointer(l));if q.ctlID==idList{q.itemHeight=62;return 1}}
  case wmDrawItem:if len(a.controls)>0&&l!=0{return a.drawItem((*drawItem)(unsafe.Pointer(l)))}
  case wmCtlColorEdit,wmCtlColorList,wmCtlColorStatic:if a.brush!=0{pTextColor.Call(w,colorref(0xFFFFFF));pBkColor.Call(w,colorref(0x051A28));return a.brush}
@@ -347,7 +379,7 @@ func wndProc(h uintptr,m uint32,w,l uintptr)uintptr{
   case idLog:a.logFolder();case idUpdate:if a.busy==nil{a.update()}
   };return 0
  case wmClose:a.close();return 0
- case wmDestroy:pKillTimer.Call(h,1);pQuit.Call(0);return 0
+ case wmDestroy:pRemoveProp.Call(h,ptr(utf("GamesTechUIThread")));pRemoveProp.Call(h,ptr(utf("GamesTechImageReady")));pKillTimer.Call(h,1);pQuit.Call(0);return 0
  }
  v,_,_:=pDef.Call(h,uintptr(m),w,l);return v
 }
@@ -370,7 +402,7 @@ func main(){
  if int32(sw)-70<cw{cw=int32(sw)-70};if int32(sh)-100<ch{ch=int32(sh)-100};if cw<760{cw=760};if ch<500{ch=500}
  bounds:=rect{0,0,cw,ch};pAdjust.Call(uintptr(unsafe.Pointer(&bounds)),wsOverlapped,0,0)
  h,_,_:=pCreate.Call(0,ptr(className),ptr(utf(title)),wsOverlapped,uintptr((int32(sw)-(bounds.right-bounds.left))/2),uintptr((int32(sh)-(bounds.bottom-bounds.top))/2),uintptr(bounds.right-bounds.left),uintptr(bounds.bottom-bounds.top),0,0,inst,0)
- if h==0{return};a.hwnd=h
+ if h==0{return};a.hwnd=h;pSetProp.Call(h,ptr(utf("GamesTechUIThread")),thread)
  a.createControls();a.loadImages()
  pTimer.Call(h,1,100,0);pShow.Call(h,5);pUpdate.Call(h)
  var m msg

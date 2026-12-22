@@ -25,6 +25,10 @@ public static class NativeHub {
  [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr h,StringBuilder name,int n);
  [DllImport("user32.dll")]public static extern bool IsWindowVisible(IntPtr h);
  [DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr GetProp(IntPtr h,string name);
+ [StructLayout(LayoutKind.Sequential)]public struct Rect{public int Left,Top,Right,Bottom;}
+ [DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,out Rect r);
+ [DllImport("user32.dll")]public static extern bool PrintWindow(IntPtr h,IntPtr dc,uint flags);
  public static string ClassName(IntPtr h){var b=new StringBuilder(128);GetClassName(h,b,b.Capacity);return b.ToString();}
  public static int ListCount(IntPtr h){IntPtr r;if(SendMessageTimeout(h,0x018B,IntPtr.Zero,IntPtr.Zero,2,1000,out r)==IntPtr.Zero)return -1;return r.ToInt32();}
  public static bool SelectList(IntPtr h,int index){IntPtr r;if(SendMessageTimeout(h,0x0186,(IntPtr)index,IntPtr.Zero,2,1000,out r)==IntPtr.Zero)return false;return SendMessageTimeout(GetParent(h),0x0111,(IntPtr)((GetDlgCtrlID(h)&0xffff)|0x10000),h,2,1000,out r)!=IntPtr.Zero;}
@@ -66,7 +70,7 @@ try{
  Assert ([NativeHub]::Ping($h)) 'Actual launcher window responds to WM_NULL'
  Assert ([NativeHub]::Text($h) -eq 'GamesTech Professional HU – R16.10.2 • 15 játék') 'Exact native Windows caption R16.10.2'
  Write-Host ('WINDOW_TITLE '+[NativeHub]::Text($h))
- $pidOwner=[uint32]0;$tid=[NativeHub]::GetWindowThreadProcessId($h,[ref]$pidOwner);Assert ($tid -gt 0) 'Native Win32 HWND owner thread exists';Write-Host "NATIVE_HWND_THREAD=$tid PROCESS=$pidOwner"
+ $pidOwner=[uint32]0;$tid=[NativeHub]::GetWindowThreadProcessId($h,[ref]$pidOwner);Assert ($tid -gt 0) 'Native Win32 HWND owner thread exists';Write-Host "NATIVE_HWND_THREAD=$tid PROCESS=$pidOwner";Assert ([NativeHub]::GetProp($h,"GamesTechUIThread").ToInt64() -eq $tid) 'Locked Go message-loop OS thread is actual HWND owner'
  if(-not $Slow){
   # The reported failure occurred after idle. Exercise the exact native launcher for 60 s without clicking.
   1..12|ForEach-Object{Start-Sleep -Seconds 5;Assert ([NativeHub]::Ping($h)) "Native idle responsiveness $($_*5)s"}
@@ -78,8 +82,13 @@ try{
   for($i=0;$i -lt $names.Count;$i++){
    Assert ([NativeHub]::SelectList($list,$i)) ('Select native profile '+$names[$i])
    $name=$names[$i];Await {[bool](([NativeHub]::Children($h)|ForEach-Object{[NativeHub]::Text($_)}) -like ($name+'   /   *'))} 3
+   $imageIndex=$i+1;Await {[NativeHub]::GetProp($h,"GamesTechImageReady").ToInt64() -eq $imageIndex} 10
+   Assert ([NativeHub]::Ping($h)) ('Native artwork loaded without blocking: '+$name)
   }
   Assert ([NativeHub]::SelectList($list,0)) 'Return to Dune fixture profile'
+  Await {[NativeHub]::GetProp($h,'GamesTechImageReady').ToInt64() -eq 1} 10
+  # Internal visual evidence only; functional gates remain mandatory even if capture is unavailable.
+  try{Add-Type -AssemblyName System.Drawing;$rect=New-Object 'NativeHub+Rect';if([NativeHub]::GetWindowRect($h,[ref]$rect)){$bmp=[Drawing.Bitmap]::new(($rect.Right-$rect.Left),($rect.Bottom-$rect.Top));$graphics=[Drawing.Graphics]::FromImage($bmp);$dc=$graphics.GetHdc();try{$captured=[NativeHub]::PrintWindow($h,$dc,2)}finally{$graphics.ReleaseHdc($dc);$graphics.Dispose()};if($captured){$bmp.Save((Join-Path $env:RUNNER_TEMP 'r16102-native-window.png'),[Drawing.Imaging.ImageFormat]::Png);Write-Host 'NATIVE_WINDOW_CAPTURED'};$bmp.Dispose()}}catch{Write-Host ('Optional screenshot: '+$_.Exception.Message)}
   $preview=([NativeHub]::Children($h)|Where-Object{[NativeHub]::Text($_) -eq 'KÉP ELŐNÉZET'}|Select-Object -First 1)
   Assert ([NativeHub]::Click($preview)) 'Open native artwork preview'
   $closePreview=([NativeHub]::Children($h)|Where-Object{[NativeHub]::Text($_) -eq 'BEZÁRÁS (ESC)'}|Select-Object -First 1)
