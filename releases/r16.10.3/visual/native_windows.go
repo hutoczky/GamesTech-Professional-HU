@@ -277,7 +277,7 @@ func (x *app) renderVisual(dc uintptr,v *visualCard){
  x.labelAt(dc,367,472,405,32,"KÖZÖSSÉGI FORDÍTÁS",x.smallFont,v.accent)
  x.panel(dc,802,134,697,396,0x04101A,0x28586E);blit(dc,x.rr(808,140,685,384),x.hero,true);x.accent(dc,802,134,697,396,v.accent)
  if x.hero==nil{x.labelAt(dc,875,305,580,60,"Játékkép nem érhető el",x.font,0xAEC6D4)}
- x.labelAt(dc,808,535,685,34,"JÁTÉKSPECIFIKUS KÉP  •  ELŐNÉZET",x.smallFont,0x8CDFEB)
+ x.labelAt(dc,808,535,685,34,"JÁTÉK IHLETTE ILLUSZTRÁCIÓ  •  ELŐNÉZET",x.smallFont,0x8CDFEB)
  x.panel(dc,740,766,770,140,0x071624,0x2A7088);x.accent(dc,740,766,770,140,v.accent);fill(dc,x.rr(757,790,5,82),v.accent)
  x.labelAt(dc,775,792,455,34,games[x.selected].name,x.font,0xFFFFFF);x.labelAt(dc,775,826,455,34,v.theme,x.smallFont,v.accent)
  blit(dc,x.rr(1266,774,237,124),x.hero,true)

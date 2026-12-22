@@ -281,7 +281,7 @@ static void fit_image(Image *im,int x,int y,int w,int h){
 }
 static void render_visual_card(const VisualCard *v){
  // The old baked game art is fully covered ONLY on the three requested profiles.
- // Official/user-approved screenshot stays aspect-preserved in a dedicated frame.
+ // User-approved original illustration stays aspect-preserved in a dedicated frame.
  rectscale(325,110,1197,469,0x071624,0x2a7088);frameaccent(325,110,1197,469,v->accent);
  rectscale(345,134,442,395,0x091b29,0x214459);
  box(Px(345),Py(134),Sx(5),Sy(395),v->accent);
@@ -296,7 +296,7 @@ static void render_visual_card(const VisualCard *v){
  textfit(367,495,"KÖZÖSSÉGI FORDÍTÁS",405,v->accent,f_small);
  rectscale(802,134,697,396,0x04101a,0x28586e);fit_image(&hero,808,140,685,384);frameaccent(802,134,697,396,v->accent);
  if(!hero.pixels)textfit(875,340,"Játékkép nem érhető el",580,0xaec6d4,f_title);
- textfit(808,555,"JÁTÉKSPECIFIKUS KÉP  •  ELŐNÉZET A BAL OLDALI KÉPPEL",685,0x8cdfeb,f_small);
+ textfit(808,555,"JÁTÉK IHLETTE ILLUSZTRÁCIÓ  •  ELŐNÉZET",685,0x8cdfeb,f_small);
  rectscale(740,766,770,140,0x071624,0x2a7088);frameaccent(740,766,770,140,v->accent);
  box(Px(757),Py(790),Sx(5),Sy(82),v->accent);textfit(775,817,games[selected].name,455,0xffffff,f_title);textfit(775,850,v->theme,455,v->accent,f_small);
  fit_image(&hero,1266,774,237,124);

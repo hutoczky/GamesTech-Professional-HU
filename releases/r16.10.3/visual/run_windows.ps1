@@ -10,18 +10,18 @@ $asset=Join-Path $hub 'assets'
 $original=@{}
 Get-ChildItem $asset -Filter '*.png'|Where-Object{$_.Name -notin @('thumb_elite.png','thumb_nomad.png','thumb_beamng.png')}|ForEach-Object{$original[$_.Name]=(Get-FileHash $_.FullName -Algorithm SHA256).Hash}
 Add-Type -AssemblyName System.Drawing
-$media=@(
- @{Id='elite';Url='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/359320/ss_1d3391a2f4ed9881012e76755c6ea984242ee538.1920x1080.jpg?t=1759842966';Sha='0589c765e9d52fbcd1745653abc93975f659529231d3ef203153971301fb3bb4'}
- @{Id='nomad';Url='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2223980/b7b4a5a85b2e58cf6a854f56161e546f0646f4bf/ss_b7b4a5a85b2e58cf6a854f56161e546f0646f4bf.1920x1080.jpg?t=1793667805';Sha='64463ee56feec9982e48822657871709503049fff78e2543e822eee4c6083f36'}
- @{Id='beamng';Url='https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/284160/ss_e55bbb37fa7208d720d15e69c23c8d932283b4fe.1920x1080.jpg?t=1797333371';Sha='8aa9c890f1d7a13cb475271bb0003efcbab61c6027d70f5b0bb330ee3d729034'}
-)
-foreach($m in $media){
- $f=Join-Path $root ($m.Id+'.jpg');curl.exe --fail --location --retry 3 --max-time 45 $m.Url -o $f
- if($LASTEXITCODE -ne 0 -or (Get-FileHash $f -Algorithm SHA256).Hash.ToLowerInvariant() -ne $m.Sha){throw 'source screenshot unavailable or changed'}
- $im=[Drawing.Image]::FromFile($f)
- try{foreach($v in @(@{Prefix='visual_';W=1280;H=720},@{Prefix='thumb_';W=384;H=216})){
-  $bmp=[Drawing.Bitmap]::new($v.W,$v.H);$g=[Drawing.Graphics]::FromImage($bmp);try{$g.InterpolationMode=[Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic;$g.DrawImage($im,0,0,$v.W,$v.H);$bmp.Save([IO.Path]::Combine($asset,$v.Prefix+$m.Id+'.png'),[Drawing.Imaging.ImageFormat]::Png)}finally{$g.Dispose();$bmp.Dispose()}
- }}finally{$im.Dispose()}
+$media=@{
+ 'thumb_beamng.png'='e5580be14517f9d861c7c8190e10286d9416784f75aa7756d3e84df93c025ed5'
+ 'thumb_elite.png'='9c041cb58c08e1794d5618e5c7896b609869b53fc3f7fdc6b4c899bb4e36ddc2'
+ 'thumb_nomad.png'='2e156cb6524fb6b924a268b2041b44fb2453f0a92f68558a3e415b3a009f2298'
+ 'visual_beamng.png'='f49b18b0884d54f1d38425a09e4029e5187c085c92094d7b53a93218466d9a88'
+ 'visual_elite.png'='d953b7b3e00b638a08fcbf93dc142f2318e47dfc7123aa48fedb6ba1b6402ed5'
+ 'visual_nomad.png'='efde371bcbabd3d7d94f88ea649ba357adc7f47216f8e1b7f08c78828e64823c'
+}
+foreach($entry in $media.GetEnumerator()){
+ $src=Join-Path 'releases/r16.10.3/visual/original-art' $entry.Key
+ if((Get-FileHash $src -Algorithm SHA256).Hash.ToLowerInvariant() -ne $entry.Value){throw 'original artwork digest mismatch'}
+ Copy-Item -LiteralPath $src -Destination (Join-Path $asset $entry.Key) -Force
 }
 foreach($entry in $original.GetEnumerator()){if((Get-FileHash (Join-Path $asset $entry.Key) -Algorithm SHA256).Hash -ne $entry.Value){throw 'original asset modified'}}
 go build -trimpath -ldflags '-H windowsgui' -o (Join-Path $hub 'visual-hub.exe') releases/r16.10.3/visual/native_windows.go
