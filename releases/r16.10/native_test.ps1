@@ -1,0 +1,91 @@
+﻿# Native WinForms responsiveness test through the actual released launcher.
+param([Parameter(Mandatory=$true)][string]$Hub,[switch]$Slow)
+$ErrorActionPreference='Stop'
+[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
+Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class NativeHub {
+ public delegate bool EnumProc(IntPtr h,IntPtr l);
+ [DllImport("user32.dll")]public static extern bool EnumWindows(EnumProc e, IntPtr l);
+ [DllImport("user32.dll")]public static extern bool EnumChildWindows(IntPtr h,EnumProc e,IntPtr l);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,StringBuilder b,int n);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr SendMessageTimeout(IntPtr h,uint m,IntPtr w,StringBuilder b,uint f,uint t,out IntPtr r);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr SendMessageTimeout(IntPtr h,uint m,IntPtr w,IntPtr l,uint f,uint t,out IntPtr r);
+ [DllImport("user32.dll")]public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
+ [DllImport("user32.dll")]public static extern bool IsWindow(IntPtr h);
+ [DllImport("user32.dll")]public static extern bool IsHungAppWindow(IntPtr h);
+ [DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr h);
+ public static IntPtr Find(string title){IntPtr found=IntPtr.Zero;EnumWindows((h,l)=>{var b=new StringBuilder(1024);GetWindowText(h,b,b.Capacity);if(b.ToString().StartsWith(title,StringComparison.Ordinal)){found=h;return false;}return true;},IntPtr.Zero);return found;}
+ public static string Text(IntPtr h){IntPtr r;var b=new StringBuilder(32768);return SendMessageTimeout(h,0x000D,(IntPtr)b.Capacity,b,2,1000,out r)==IntPtr.Zero?"":b.ToString();}
+ public static IntPtr[] Children(IntPtr h){var a=new List<IntPtr>();EnumChildWindows(h,(c,l)=>{a.Add(c);return true;},IntPtr.Zero);return a.ToArray();}
+ public static bool Ping(IntPtr h){IntPtr r;return !IsHungAppWindow(h)&&SendMessageTimeout(h,0,IntPtr.Zero,IntPtr.Zero,2,1000,out r)!=IntPtr.Zero;}
+ public static bool Click(IntPtr h){IntPtr r;return SendMessageTimeout(h,0x00F5,IntPtr.Zero,IntPtr.Zero,2,1000,out r)!=IntPtr.Zero;}
+}
+'@
+function Await([scriptblock]$test,[int]$seconds=20){
+ $end=[DateTime]::UtcNow.AddSeconds($seconds)
+ do{if(& $test){return};Start-Sleep -Milliseconds 100}while([DateTime]::UtcNow -lt $end)
+ throw 'Timed out awaiting expected UI state.'
+}
+function Assert([bool]$ok,[string]$what){if(-not $ok){throw $what};Write-Host "PASS $what"}
+$fixture=Join-Path $env:RUNNER_TEMP 'HU fixture Árvíz [test]'
+$game=Join-Path $fixture 'steamapps\common\Dune Awakening'
+$marker=Join-Path $game 'DuneSandbox\Content\Paks\pakchunk0-Windows.pak'
+[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($marker));[IO.File]::WriteAllText($marker,'fixture')
+[IO.File]::WriteAllText((Join-Path $fixture 'steamapps\appmanifest_1172710.acf'),'"AppState" { "appid" "1172710" "installdir" "Dune Awakening" "buildid" "1" }')
+$env:GT_DETECT_ONLY_ROOTS='1';$env:GT_DETECT_TEST_ROOTS=$fixture
+$env:LOCALAPPDATA=Join-Path $env:RUNNER_TEMP 'GamesTech HU test local appdata'
+[void][IO.Directory]::CreateDirectory($env:LOCALAPPDATA)
+if($Slow){
+ $det=Join-Path $Hub 'gamestech_detect_windows.ps1'
+ $txt=[IO.File]::ReadAllText($det)
+ $nl=$txt.IndexOf("`n")
+ $txt=$txt.Insert($nl+1,"Start-Sleep -Seconds 45`n")
+ [IO.File]::WriteAllText($det,$txt,[Text.UTF8Encoding]::new($true))
+}
+$launcher=Join-Path $Hub 'GamesTech_HU_DUPLA_KATT_WINDOWS.exe'
+$p=Start-Process -FilePath $launcher -WorkingDirectory $Hub -PassThru
+$script:h=[IntPtr]::Zero
+try{
+ Await {$script:h=[NativeHub]::Find('GamesTech Professional HU');$script:h -ne [IntPtr]::Zero} 30
+ Assert ([NativeHub]::Ping($h)) 'Actual launcher window responds to WM_NULL'
+ [void][NativeHub]::SetForegroundWindow($h)
+ $button=[IntPtr]::Zero
+ Await {$script:button=([NativeHub]::Children($h)|Where-Object{[NativeHub]::Text($_) -eq 'AUTOMATIKUS FELISMERÉS'}|Select-Object -First 1);$script:button -and $script:button -ne [IntPtr]::Zero}
+ Assert ([NativeHub]::Click($button)) 'Automatic detection click returns within 1 second'
+ if($Slow){
+  1..30|ForEach-Object{Assert ([NativeHub]::Ping($h)) "Responsive during blocked detector $_";Start-Sleep -Milliseconds 100}
+  Assert ([NativeHub]::Click($button)) 'Second click cancels detector immediately'
+  Await {([NativeHub]::Children($h)|ForEach-Object{[NativeHub]::Text($_)}) -contains 'Keresés megszakítva.'}
+  Assert ([NativeHub]::Ping($h)) 'Responsive after cancellation'
+  Assert ([NativeHub]::Click($button)) 'Search restarts after cancellation'
+  $end=[datetime]::UtcNow.AddSeconds(35)
+  do{Assert ([NativeHub]::Ping($h)) 'Responsive while waiting for detector timeout';Start-Sleep -Milliseconds 500
+   $status=([NativeHub]::Children($h)|ForEach-Object{[NativeHub]::Text($_)}) -contains 'A keresés időkorlátja lejárt.'
+  }while(-not $status -and [DateTime]::UtcNow -lt $end)
+  Assert $status 'Detector timeout returns control'
+ }else{
+  $end=[datetime]::UtcNow.AddSeconds(30)
+  do{Assert ([NativeHub]::Ping($h)) 'Responsive during actual detector'
+   $found=([NativeHub]::Children($h)|ForEach-Object{[NativeHub]::Text($_)}) -contains $game
+   if($found){break};Start-Sleep -Milliseconds 100
+  }while([DateTime]::UtcNow -lt $end)
+  Assert $found 'Actual detector returns exact Unicode and spaced path'
+  $check=([NativeHub]::Children($h)|Where-Object{[NativeHub]::Text($_) -eq 'ELLENŐRZÉS'}|Select-Object -First 1)
+  Assert ([NativeHub]::Click($check)) 'Actual diagnostics button returns immediately'
+  # Synthetic build 1 intentionally fails the unchanged Dune build gate.
+  $end=[datetime]::UtcNow.AddSeconds(45)
+  do{Assert ([NativeHub]::Ping($h)) 'Responsive during actual diagnostics / payload extraction'
+   $blocked=([NativeHub]::Children($h)|ForEach-Object{[NativeHub]::Text($_)}) -match '^Műveleti hiba'
+   if($blocked){break};Start-Sleep -Milliseconds 150
+  }while([datetime]::UtcNow -lt $end)
+  Assert ([bool]$blocked) 'Unchanged Dune build gate refuses wrong build, without freezing'
+ }
+ [void][NativeHub]::PostMessage($h,0x0010,[IntPtr]::Zero,[IntPtr]::Zero)
+ Await {-not [NativeHub]::IsWindow($h)} 10
+ Assert $true 'GUI closes normally'
+ Write-Host "NATIVE_HUB_PASS Slow=$Slow"
+}finally{if($script:h -ne [IntPtr]::Zero -and [NativeHub]::IsWindow($script:h)){[void][NativeHub]::PostMessage($script:h,0x0010,[IntPtr]::Zero,[IntPtr]::Zero)};if(-not $p.HasExited){$p.WaitForExit(3000)|Out-Null;if(-not $p.HasExited){$p.Kill()}}}

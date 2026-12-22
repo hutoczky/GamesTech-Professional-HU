@@ -1,0 +1,119 @@
+name: R16.10 published HUB Windows responsiveness
+on:
+  push:
+    branches: ['main','fix/r1610-windows-responsive']
+    paths: ['releases/r16.10/**','.github/workflows/windows-r1610-responsive.yml']
+  pull_request:
+    branches: ['main']
+    paths: ['releases/r16.10/**','.github/workflows/windows-r1610-responsive.yml']
+permissions:
+  contents: read
+concurrency:
+  group: hub-r1610-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Fetch and verify exact R16.9.2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download gamestech-hu-r16.9.2 --pattern 'GamesTech_HU_Professional_HUB_R16.9.2_BEAMNG_R99_WINDOWS_LINUX.zip' --dir baseline
+          python releases/r16.10/rebuild.py baseline/*.zip GamesTech_HU_Professional_HUB_R16.10_WINDOWS_LINUX.zip
+          sha256sum GamesTech_HU_Professional_HUB_R16.10_WINDOWS_LINUX.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r1610-exact-candidate
+          path: GamesTech_HU_Professional_HUB_R16.10_WINDOWS_LINUX.zip
+          compression-level: 0
+  windows:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: r1610-exact-candidate
+          path: candidate
+      - name: PowerShell 5.1 parser and actual launcher responsive test
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $archive=(Get-ChildItem candidate -Filter '*.zip').FullName
+          $dest=Join-Path $env:RUNNER_TEMP 'HU launcher path Árvíz [test]'
+          Expand-Archive -LiteralPath $archive -DestinationPath $dest
+          $hub=(Get-ChildItem -LiteralPath $dest -Directory | Select-Object -First 1).FullName
+          foreach($f in Get-ChildItem -LiteralPath $hub -Recurse -Filter '*.ps1' -File){
+            $tokens=$null; $errors=$null
+            [void][Management.Automation.Language.Parser]::ParseFile($f.FullName,[ref]$tokens,[ref]$errors)
+            if($errors.Count){$errors|Write-Host;throw "AST error in $($f.Name)"}
+          }
+          & powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File releases/r16.10/native_test.ps1 -Hub $hub
+          if($LASTEXITCODE -ne 0){throw 'Native actual launcher test failed'}
+      - name: Deliberately blocked detector fixture, cancel and timeout
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $archive=(Get-ChildItem candidate -Filter '*.zip').FullName
+          $dest=Join-Path $env:RUNNER_TEMP 'HU slow fixture'
+          Expand-Archive -LiteralPath $archive -DestinationPath $dest
+          $hub=(Get-ChildItem -LiteralPath $dest -Directory | Select-Object -First 1).FullName
+          & powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File releases/r16.10/native_test.ps1 -Hub $hub -Slow
+          if($LASTEXITCODE -ne 0){throw 'Native slow worker test failed'}
+  linux:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: r1610-exact-candidate
+          path: candidate
+      - name: Launch original Linux native entry point under Xvfb
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool libx11-6 libxext6 libxrender1 libxft2 libpng16-16t64
+          unzip -q candidate/*.zip -d smoke
+          hub=$(find smoke -mindepth 1 -maxdepth 1 -type d | head -1)
+          cd "$hub"
+          chmod +x GamesTech_HU_DUPLA_KATT_LINUX GamesTech_HU_Professional_Hub_V2.0.34_Linux
+          xvfb-run -a bash -euc '
+            ./GamesTech_HU_DUPLA_KATT_LINUX & p=$!
+            trap "kill $p 2>/dev/null || true" EXIT
+            timeout 30 xdotool search --sync --onlyvisible --name "GamesTech"
+            kill -0 "$p"
+            sleep 2
+            kill -0 "$p"
+            echo LINUX_NATIVE_LAUNCHER_PASS
+          '
+  publish:
+    needs: [package,windows,linux]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: r1610-exact-candidate
+          path: candidate
+      - name: Publish exact tested ZIP, preserve original release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file=$(find candidate -name '*.zip' -type f)
+          sha=$(sha256sum "$file" | cut -d' ' -f1)
+          if gh release view gamestech-hu-r16.10 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "R16.10 already exists; refusing overwrite"; exit 1
+          fi
+          printf 'R16.10: Windows HUB válaszképességi javítása. Az eredeti R16.9.2 kiadás és a fordítási bundle változatlan. Natív Windows indítás/felismerés/buildvédelem és célzott lassú keresés, valamint Linux GUI indítás ellenőrizve. Tényleges játékbeli teszt nem történt.\n\nSHA-256: %s\n' "$sha" > notes.txt
+          gh release create gamestech-hu-r16.10 "$file" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'GamesTech HU Professional HUB R16.10 – Windows javítás' --notes-file notes.txt --latest
+          gh release view gamestech-hu-r16.10 --repo "$GITHUB_REPOSITORY" --json assets,url
