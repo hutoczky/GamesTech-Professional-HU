@@ -1,0 +1,22 @@
+name: HU auth deploy contract (fixture only)
+on:
+  push:
+    branches: ['candidate/hu-auth-device-deploy']
+    paths: ['auth-deploy/**','.github/workflows/hu-auth-manual-deploy.yml','.github/workflows/hu-auth-device-deploy-fixture.yml']
+  pull_request:
+    paths: ['auth-deploy/**','.github/workflows/hu-auth-manual-deploy.yml','.github/workflows/hu-auth-device-deploy-fixture.yml']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check auth-deploy/deploy-device.mjs
+      - run: node auth-deploy/test-device-deploy.mjs

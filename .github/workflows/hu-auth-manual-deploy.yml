@@ -3,19 +3,20 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Read-only preflight by default; isolated Worker only
+        description: Read-only by default; dedicated HU Worker only
         type: choice
-        options: [verify-only, deploy-isolated]
+        options: [verify-only, deploy-isolated, bind-signed-release]
         default: verify-only
       free_plan_ack:
-        description: I verified Workers Free and remaining D1 quota in Cloudflare
+        description: I verified Workers Free and remaining D1 quota
         type: boolean
         default: false
       confirm:
-        description: For isolated deployment only type DEPLOY-HU-AUTH-ONLY
+        description: Exact operation confirmation; see owner guide
         type: string
         default: ''
-permissions: {}
+permissions:
+  contents: read
 concurrency:
   group: hu-auth-isolated-deploy
   cancel-in-progress: false
@@ -26,7 +27,10 @@ jobs:
     timeout-minutes: 5
     environment: hu-auth-deploy
     steps:
-      - name: Pinned-source preflight and optional isolated Worker deployment
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pinned source and dedicated Worker preflight or explicitly approved deployment
         env:
           CF_TOKEN: ${{ secrets.CF_HU_DEPLOY_TOKEN }}
           CF_ACCOUNT: ${{ vars.CF_HU_ACCOUNT_ID }}
@@ -34,106 +38,13 @@ jobs:
           CF_ENDPOINT: ${{ vars.CF_HU_ENDPOINT }}
           EXPECTED_PREVIOUS: ${{ vars.CF_HU_EXPECTED_PREVIOUS }}
           FREE_PLAN_CONFIG: ${{ vars.CF_HU_FREE_PLAN }}
+          SCHEMA_ACK: ${{ vars.CF_HU_SCHEMA_BLOB_ACK }}
+          UPDATE_PUBLIC_KEY: ${{ vars.CF_HU_UPDATE_PUBLIC_KEY_HEX }}
+          SIGNED_ENVELOPE: ${{ vars.CF_HU_SIGNED_ENVELOPE }}
+          RELEASE_ENVELOPE_SHA: ${{ vars.CF_HU_RELEASE_ENVELOPE_SHA256 }}
+          RELEASE_SEQUENCE: ${{ vars.CF_HU_RELEASE_SEQUENCE }}
+          RELEASE_ASSET_SHA: ${{ vars.CF_HU_RELEASE_ASSET_SHA256 }}
           OPERATION: ${{ inputs.operation }}
           FREE_PLAN_ACK: ${{ inputs.free_plan_ack }}
           CONFIRM: ${{ inputs.confirm }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          node --input-type=module <<'HU_DEPLOY_SCRIPT'
-          import {createHash,randomBytes,randomUUID} from 'node:crypto';
-          const WORKER='gamestech-hu-auth';
-          const CANDIDATE='755f37da805970a69052072054275e0bc7059fbf';
-          const WORKER_BLOB='c1bfc5b6a16eb4cbb6d78ca4afa4c4e2d5b69a96';
-          const origin='https://hutoczky.github.io';
-          const E=process.env;
-          const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-          function requireThat(test,label){if(!test)throw Error(label);}
-          requireThat(E.GITHUB_REPOSITORY==='hutoczky/GamesTech-Professional-HU'&&E.GITHUB_REF==='refs/heads/main'&&E.GITHUB_EVENT_NAME==='workflow_dispatch'&&E.GITHUB_ACTOR==='hutoczky','unexpected workflow identity');
-          requireThat(E.FREE_PLAN_ACK==='true','owner must confirm Workers Free and remaining D1 quota in the dashboard');
-          requireThat(E.FREE_PLAN_CONFIG==='workers-free-confirmed','environment owner free-plan confirmation absent');
-          requireThat(E.CF_TOKEN&&E.CF_ACCOUNT&&/^[a-f0-9]{32}$/i.test(E.CF_ACCOUNT),'missing environment token/account');
-          requireThat(uuid.test(E.CF_D1_ID||'')&&uuid.test(E.EXPECTED_PREVIOUS||''),'missing dedicated database or prior version');
-          requireThat(/^https:\/\/gamestech-hu-auth\.[a-z0-9-]+\.workers\.dev\/?$/.test(E.CF_ENDPOINT||''),'dedicated workers.dev endpoint required');
-          requireThat(['verify-only','deploy-isolated'].includes(E.OPERATION),'invalid operation');
-          if(E.OPERATION==='deploy-isolated')requireThat(E.CONFIRM==='DEPLOY-HU-AUTH-ONLY','explicit isolated deployment confirmation missing');
-          const endpoint=E.CF_ENDPOINT.replace(/\/$/,'');
-          const base='https://api.cloudflare.com/client/v4/accounts/'+E.CF_ACCOUNT+'/workers/scripts/'+WORKER;
-          async function api(path,method='GET',body){
-           const h={Authorization:'Bearer '+E.CF_TOKEN,Accept:'application/json'};
-           if(body&&!(body instanceof FormData)){h['Content-Type']='application/json';body=JSON.stringify(body);}
-           let r;try{r=await fetch(base+path,{method,headers:h,body,redirect:'error',signal:AbortSignal.timeout(30000)});}catch{throw Error('Cloudflare request failed: '+method+' '+path);}
-           let value;try{value=await r.json();}catch{throw Error('Cloudflare non-JSON response: '+r.status);}
-           if(!r.ok||value.success!==true){const codes=(value.errors||[]).map(x=>Number(x.code)).filter(Number.isInteger).slice(0,5).join(',');throw Error('Cloudflare rejected '+method+' '+path+' HTTP '+r.status+' codes '+codes);}
-           return value.result;
-          }
-          async function activeVersion(){
-           const result=await api('/deployments');const d=result?.deployments?.[0];
-           requireThat(Array.isArray(d?.versions)&&d.versions.length===1&&d.versions[0].percentage===100&&uuid.test(d.versions[0].version_id),'expected exactly one active previous version');
-           return d.versions[0].version_id;
-          }
-          async function bindingsAndPrivacy(){
-           const settings=await api('/settings');const map=new Map((settings?.bindings||[]).map(x=>[x.name,x]));
-           requireThat(map.size===2,'dedicated Worker must contain only AUTH_DB and AUTH_PEPPER bindings');
-           const db=map.get('AUTH_DB'),pepper=map.get('AUTH_PEPPER');
-           requireThat(db?.type==='d1'&&(db.database_id||db.id)===E.CF_D1_ID,'dedicated D1 ID mismatch');
-           requireThat(pepper?.type==='secret_text','AUTH_PEPPER is not provisioned as secret');
-           const ss=await api('/script-settings');
-           requireThat(ss?.logpush!==true&&!ss?.tail_consumers?.length&&ss?.observability?.enabled!==true,'disable logging/tracing on dedicated auth Worker before deployment');
-          }
-          async function candidateBytes(){
-           const url='https://raw.githubusercontent.com/hutoczky/GamesTech-Professional-HU/'+CANDIDATE+'/auth-service/worker.mjs';
-           const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000)});
-           requireThat(r.ok,'pinned public candidate source unavailable');
-           const bytes=Buffer.from(await r.arrayBuffer());
-           const hash=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
-           requireThat(hash===WORKER_BLOB,'pinned Git blob mismatch');
-           return bytes;
-          }
-          async function deployVersion(version){
-           const d=await api('/deployments','POST',{strategy:'percentage',versions:[{version_id:version,percentage:100}]});
-           requireThat(uuid.test(d?.id||''),'deployment receipt missing');
-          }
-          async function smoke(){
-           const id=randomBytes(16).toString('hex');
-           const testBody=JSON.stringify({id,credential:'0'.repeat(64)});
-           const opts={method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:testBody,redirect:'error',signal:AbortSignal.timeout(10000)};
-           const r=await fetch(endpoint+'/v1/login',opts);
-           requireThat(r.status===401&&r.headers.get('access-control-allow-origin')===origin&&r.headers.get('cache-control')?.includes('no-store')&&(await r.json()).ok===false,'live invalid credential denial / CORS smoke failed');
-           const bad=await fetch(endpoint+'/v1/login',{...opts,headers:{...opts.headers,Origin:'https://invalid.example'},signal:AbortSignal.timeout(10000)});
-           requireThat(bad.status===403&&!bad.headers.get('access-control-allow-origin'),'live disallowed origin smoke failed');
-          }
-          try{
-           await bindingsAndPrivacy();
-           const previous=await activeVersion();requireThat(previous===E.EXPECTED_PREVIOUS,'active Worker changed since owner review');
-           const source=await candidateBytes();
-           console.log('Verified dedicated Worker settings, binding names and D1 ID, prior version, exact pinned code. Free plan is owner-confirmed, not API-verified.');
-           console.log('Previous Worker version: '+previous);
-           if(E.OPERATION==='verify-only'){console.log('Read-only preflight complete. No Cloudflare writes.');}
-           else{
-            // Upload staged version, preserving only the already verified bindings; no creation or routes.
-            const data=new FormData();
-            const metadata={main_module:'worker.mjs',compatibility_date:'2026-01-01',bindings_inherit:'strict',bindings:[{type:'inherit',name:'AUTH_DB',version_id:'latest'},{type:'inherit',name:'AUTH_PEPPER',version_id:'latest'}],annotations:{'workers/message':'GamesTech HU isolated auth '+CANDIDATE,'workers/tag':'hu-auth-'+CANDIDATE.slice(0,12)}};
-            data.append('metadata',new Blob([JSON.stringify(metadata)],{type:'application/json'}),'metadata.json');
-            data.append('worker.mjs',new Blob([source],{type:'application/javascript+module'}),'worker.mjs');
-            const staged=await api('/versions','POST',data);const version=staged?.id;requireThat(uuid.test(version||''),'uploaded version receipt missing');
-            console.log('Staged Worker version: '+version);
-            requireThat(await activeVersion()===previous,'active Worker changed during staging; no deployment made');
-            await deployVersion(version);
-            let live;
-            try{
-             for(let i=0;i<5;i++){if(await activeVersion()===version){live=true;break;}await new Promise(r=>setTimeout(r,2000));}
-             requireThat(live,'deployed version not confirmed');
-             await bindingsAndPrivacy();
-             await smoke();
-            }catch(err){
-             console.log('Smoke failed: '+err.message);
-             if(await activeVersion()===version){await deployVersion(previous);requireThat(await activeVersion()===previous,'rollback sent but not confirmed');console.log('Rollback confirmed to previous dedicated Worker version.');}
-             else console.log('Concurrent or unknown deployment; no rollback attempted.');
-             throw Error('isolated Worker smoke failed; website activation prohibited');
-            }
-            console.log('Isolated Worker live smoke PASS. This is not full clean-browser or CPU/Free-tier proof; website remains disabled.');
-           }
-          }catch(err){console.error('STOP: '+String(err.message).slice(0,200));process.exitCode=1;}
-          
-          HU_DEPLOY_SCRIPT
+        run: node auth-deploy/deploy-device.mjs
