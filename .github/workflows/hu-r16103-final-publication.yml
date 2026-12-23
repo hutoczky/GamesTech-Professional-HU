@@ -1,0 +1,113 @@
+name: HU R16.10.3 exact signed verification and owner publication
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [verify-only, publish]
+        default: verify-only
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: hu-r16103-exact-final
+  cancel-in-progress: false
+env:
+  ENVELOPE_SHA256: 58d10b542f3ec22e643692e09ac8a04141e908fec88992e5faed5c6a786fc5d3
+  SIGNED_FILE: publication-source/releases/r16.10.3/native-package/staged-signed-r16103.json
+  GAMESTECH_UPDATE_PUBLIC_KEY_HEX: ${{ vars.GAMESTECH_UPDATE_PUBLIC_KEY_HEX }}
+  GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+  SOURCE: candidate-source/releases/r16.10.3/native-package/production_release.py
+  VERIFIER: publication-source/releases/r16.10.3/native-package/verify_publication.py
+jobs:
+  verify-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Require actual owner and main dispatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTOR" = hutoczky
+          test "$GITHUB_TRIGGERING_ACTOR" = hutoczky
+          test "$GITHUB_REPOSITORY" = hutoczky/GamesTech-Professional-HU
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          path: publication-source
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: daa194a32d5753b9602a5a41f56083651a4ea8b0
+          path: candidate-source
+          persist-credentials: false
+      - name: Validate exact source and signed artifact independently
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate-source rev-parse HEAD)" = daa194a32d5753b9602a5a41f56083651a4ea8b0
+          export ENVELOPE_B64="$(python -c 'import base64,sys; print(base64.b64encode(open(sys.argv[1],"rb").read()).decode())' "$SIGNED_FILE")"
+          python "$VERIFIER" fetch-verify "$SOURCE" exact
+      - name: Exact actual Linux binary verifies signed manifest and ZIP
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -q exact/GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX.zip -d exact
+          exact/GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX/gamestech-hu-native release-verify --zip exact/GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX.zip --manifest exact/staged-signed.json
+      - name: Exact actual Windows binary verifies signed manifest and ZIP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $zip=(Resolve-Path exact/GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX.zip).Path
+          Expand-Archive -LiteralPath $zip -DestinationPath exact
+          & exact/GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX/gamestech-hu-native.exe release-verify --zip $zip --manifest exact/staged-signed.json
+          if ($LASTEXITCODE -ne 0) { throw 'Exact Windows release verification failed' }
+  publish-exact:
+    if: inputs.mode == 'publish'
+    needs: verify-native
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Require actual owner and main dispatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTOR" = hutoczky
+          test "$GITHUB_TRIGGERING_ACTOR" = hutoczky
+          test "$GITHUB_REPOSITORY" = hutoczky/GamesTech-Professional-HU
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          path: publication-source
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: daa194a32d5753b9602a5a41f56083651a4ea8b0
+          path: candidate-source
+          persist-credentials: false
+      - name: Re-fetch exact artifact, verify signature, require pinned proof and publish only verified draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate-source rev-parse HEAD)" = daa194a32d5753b9602a5a41f56083651a4ea8b0
+          test -f publication-source/releases/r16.10.3/native-package/publication-approval.json
+          export ENVELOPE_B64="$(python -c 'import base64,sys; print(base64.b64encode(open(sys.argv[1],"rb").read()).decode())' "$SIGNED_FILE")"
+          python "$VERIFIER" fetch-verify "$SOURCE" exact
+          python "$VERIFIER" publish "$SOURCE" exact publication-source/releases/r16.10.3/native-package/publication-approval.json

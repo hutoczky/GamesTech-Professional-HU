@@ -1,0 +1,9 @@
+# R16.10.3 végleges, tulajdonosi kiadás
+
+A kiadási jelölt pontos forrása `daa194a32d5753b9602a5a41f56083651a4ea8b0`. Az eredeti verify-only tulajdonosi futás 51203513416, első próbálkozás, minden kötelező natív Windows/Linux, exact ZIP és forrásellenőrzés zöld. Artifact 17608614372, külső SHA-256 3c7fd4423df7eaf7153d7b5d235637346a3e89cc13bfbc23f46789592afbf04a. A belső ZIP SHA-256 dc9b59134cfcc591bbcb0e473ea2cc12ccbdb00b70af4a53ee6308a9f0e3c34f. A külön privát kiadási aláíró a pontos artifactot egyszer aláírta, a kulcs a privát hitelesítési szolgáltatásban maradt; a hitelesítő kulcs nyilvános.
+
+A csatolt `staged-signed-r16103.json` pontos nyers hash-e 58d10b542f3ec22e643692e09ac8a04141e908fec88992e5faed5c6a786fc5d3, az élő, szintetikus fiókkal végzett bejelentkezési/engedélyezési bizonyíték hash-e 284fde691a2cea46b563a3757a3df20ee7bb600a733fefd06012b08add5e0051. Valódi új böngésző, eszközkód, külön explicit jóváhagyás, hibás fiók/scope/SHA és egyszeri grant replay tiltás igazolva. Az előkészítés nem töltötte le vagy telepítette a játékot.
+
+A `hu-r16103-final-publication.yml` szigorúan owner/main/workflow_dispatch, alapértelmezés `verify-only`; `publish` csak ugyanabban a futásban sikeres pontos natív Windows és Linux aláírás-/ZIP-ellenőrzés, ellenőrzött élő hitelesítési sorszám, aktuális proof és külső/belső digest mellett indítható. A kiadásnál előbb draft készül, a feltöltött asset digestjét és méretét ellenőrzi, és csak utána publikál. A weboldal stabil mutatója külön lépés, csak tényleges nyilvános bájtazonos visszaellenőrzés után.
+
+Korlát: Elite Dangerous régi beépített runtime kivétel; Windows CP1250/UTF-8 kódlapok támogatottak, CP1252 alatt biztonságos elutasítás. Elite tényleges játékmenet nincs igazolva, a többi profil rendszer-Python nélkül tesztelt. A korábbi stabil R16.10.2 megmarad. Nincs privát kulcs vagy szolgáltatás-hitelesítő a repóban.
