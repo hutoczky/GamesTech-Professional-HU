@@ -27,6 +27,15 @@ jobs:
           cp index.html latest.json .nojekyll _site/
           cp *.css *.js _site/
           cp -R assets _site/assets
+          # Exact allowlist: frontend only. Never copy Worker source, private deployment or signer configuration.
+          if [ -f auth-service/config.js ]; then
+            mkdir -p _site/auth-service
+            for file in config.js client.mjs candidate.html candidate-ui.mjs; do
+              test -f "auth-service/$file"
+              cp "auth-service/$file" "_site/auth-service/$file"
+              cmp "auth-service/$file" "_site/auth-service/$file"
+            done
+          fi
 
       - name: Publish to gh-pages branch
         uses: peaceiris/actions-gh-pages@v4
