@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "version": "2.0.34-r16.10-3-native-rust",
+  "file": "GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX.zip",
+  "url": "https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.3/GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX.zip",
+  "sha256": "dc9b59134cfcc591bbcb0e473ea2cc12ccbdb00b70af4a53ee6308a9f0e3c34f",
+  "size": 202009713,
+  "windows_launcher": "GamesTech_HU_Professional_Hub_V2.0.34_Windows_x64.exe",
+  "linux_launcher": "GamesTech_HU_Professional_Hub_V2.0.34_Linux",
+  "notes": "R16.10.3 • Natív Windows + Linux • 15 játékprofil • grafikus, hitelesített frissítés és visszaállítás • Dune 1.6.05.1 / 1.6.05.0. Külön futtatókörnyezet nem kell; Elite Dangerous a meglévő beépített runtime kivétele. A fordítások részlegesek.",
+  "published": true,
+  "game_compatibility": {
+    "dune_awakening": {
+      "latest_game_version": "1.6.05.1",
+      "update_name": "Blood and Ice Hotfix",
+      "update_date": "2026-12-21",
+      "status": "preview_unverified_gameplay",
+      "warning_hu": "A pontos Steam buildek 27483329 (1.6.05.1) és 27415414 (1.6.05.0). Azonos 55 515 forrássor, magyar adatfájl változatlan; minden ismeretlen build tiltott. Windows és Linux szintetikus telepítés/ellenőrzés/visszaállítás sikeres; az előző R16.10.2 Windowsos játékbeli magyar szövegeit felhasználói próba igazolta, a teljes új kiadás játékon belüli ellenőrzése még nem teljes.",
+      "tracker": "https://github.com/hutoczky/GamesTech-Professional-HU/issues/1",
+      "preview_version": "2.0.34-r16.10-3-native-rust",
+      "steam_buildid": "27483329",
+      "supported_game_version": "1.6.05.1",
+      "updated_source_records": 0,
+      "supported_steam_buildids": [
+        "27483329",
+        "27415414"
+      ],
+      "supported_game_versions": [
+        "1.6.05.1",
+        "1.6.05.0"
+      ],
+      "previous_updated_source_records": 597,
+      "source_records": 55515,
+      "localized_records": 46972,
+      "unchanged_or_fallback": 8543
+    },
+    "subnautica2": {
+      "latest_game_version": "Tar Trek Hotfix 1",
+      "steam_buildid": "26960618",
+      "preview_version": "2.0.34-r16.10-3-native-rust",
+      "status": "experimental_iostore_unverified_gameplay",
+      "records": 7717,
+      "mapped": 6627,
+      "unresolved": 1090,
+      "warning_hu": "R16.2 betöltési hiba javítási próbája; a játék akár nem is indulhat. Hiba esetén Visszaállítás. 6627/7717 feldolgozva; natív Windows- és játékbeli teszt még nincs."
+    },
+    "beamng_drive": {
+      "preview_version": "2.0.34-r16.10-3-native-rust",
+      "status": "preview_unverified_gameplay",
+      "steam_buildid": "27318751",
+      "records": 31623,
+      "mapped": 30343,
+      "unresolved": 67,
+      "warning_hu": "R99 részleges magyarítás. 30 343 magyarított rekord, 1 213 szándékosan változatlan, 67 lezáratlan; játékbeli Windows teszt nincs.",
+      "intentionally_unchanged": 1213
+    }
+  },
+  "preview": false,
+  "sequence": 3,
+  "signed_manifest": "latest-signed.json",
+  "manifest_sha256": "58d10b542f3ec22e643692e09ac8a04141e908fec88992e5faed5c6a786fc5d3"
+}
