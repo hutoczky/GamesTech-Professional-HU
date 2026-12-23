@@ -9,11 +9,11 @@
   const SESSION_KEY = 'gamestech_session_v1';
 
   // The published latest.json is the single release pointer.
-  // The R16.10.2 asset was independently verified before deployment. Keep that known-good public ZIP even if GitHub API is temporarily rate-limited.
-  const stableHubUrl = "https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.2-dune-16051/GamesTech_HU_Professional_HUB_R16.10.2_DUNE_1.6.05.1_WINDOWS_LINUX.zip";
+  // The exact signed R16.10.3 asset is selected only after public byte-identical verification. Keep the known-good URL if GitHub API is temporarily rate-limited.
+  const stableHubUrl = "https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.3/GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX.zip";
   let activeHubUrl = stableHubUrl;
-  let activeHubTitle = 'Professional Unified HUB R16.10.2';
-  let activeHubDescription = "R16.10.2 • Windows + Linux • 15 játékprofil • Dune 1.6.05.1 / 1.6.05.0 kompatibilitás. Natív Win32/Go Windows UI és Linux indítás, telepítési/visszaállítási próbák sikeresek. A fordítás részleges; játékbeli próba nem történt.";
+  let activeHubTitle = 'Professional Unified HUB R16.10.3';
+  let activeHubDescription = "R16.10.3 • Natív Windows + Linux • 15 játékprofil • grafikus, hitelesített frissítés és visszaállítás • Dune 1.6.05.1 / 1.6.05.0. Külön futtatókörnyezet nem kell; Elite Dangerous a meglévő beépített runtime kivétele. A fordítások részlegesek.";
   let activeDunePreview = true;
   let activeSub2Preview = true;
   let activeSub2IoStore = true;
@@ -21,6 +21,8 @@
   let activeBeamNG1692 = true;
   // The website download and latest.json both point to the verified R16.10.2 release.
   const webDownload16102 = {"version":"2.0.34-r16.10-2-native-win32-dune-16051","file":"GamesTech_HU_Professional_HUB_R16.10.2_DUNE_1.6.05.1_WINDOWS_LINUX.zip","url":"https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.2-dune-16051/GamesTech_HU_Professional_HUB_R16.10.2_DUNE_1.6.05.1_WINDOWS_LINUX.zip","sha256":"4e36dcfd1c28a3c14cc303171722768bb6e1f05ec40c3a63fb5772e656d21875","size":202742573,"published":true,"preview":false,"notes":"R16.10.2 • Windows + Linux • 15 játékprofil • Dune 1.6.05.1 / 1.6.05.0 kompatibilitás. Natív Win32/Go Windows UI és Linux indítás, telepítési/visszaállítási próbák sikeresek. A fordítás részleges; játékbeli próba nem történt."};
+
+  const webDownload16103 = {"version":"2.0.34-r16.10-3-native-rust","file":"GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX.zip","url":"https://github.com/hutoczky/GamesTech-Professional-HU/releases/download/gamestech-hu-r16.10.3/GamesTech_HU_Professional_HUB_R16.10.3_WINDOWS_LINUX.zip","sha256":"dc9b59134cfcc591bbcb0e473ea2cc12ccbdb00b70af4a53ee6308a9f0e3c34f","size":202009713,"published":true,"preview":false,"notes":"R16.10.3 • Natív Windows + Linux • 15 játékprofil • grafikus, hitelesített frissítés és visszaállítás • Dune 1.6.05.1 / 1.6.05.0. Külön futtatókörnyezet nem kell; Elite Dangerous a meglévő beépített runtime kivétele. A fordítások részlegesek."};
 
   async function updateHubLinkWhenPublished(preferred = null) {
     try {
@@ -50,13 +52,13 @@
       if (!asset) return;
 
       const previous = activeHubUrl;
-      activeBeamNG1692 = latest.url === webDownload16102.url && !release.prerelease;
+      activeBeamNG1692 = [webDownload16102.url,webDownload16103.url].includes(latest.url) && !release.prerelease;
       activeHubUrl = latest.url;
       activeDunePreview = activeBeamNG1692 || ['2.0.34-r16.1-preview','2.0.34-r16.2-preview','2.0.34-r16.3-preview','2.0.34-r16.6-preview'].includes(latest.version) && latest.preview === true;
       activeBeamNGPreview = latest.version === '2.0.34-r16.6-preview' && latest.preview === true;
       activeSub2IoStore = activeBeamNG1692 || ['2.0.34-r16.3-preview','2.0.34-r16.6-preview'].includes(latest.version) && latest.preview === true;
       activeSub2Preview = (latest.version === '2.0.34-r16.2-preview' && latest.preview === true) || activeSub2IoStore;
-      activeHubTitle = activeBeamNG1692 ? 'Professional Unified HUB R16.10.2' : activeBeamNGPreview ? 'Professional Unified HUB R16.6 – BEAMNG ELŐZETES' : activeSub2IoStore ? 'Professional Unified HUB R16.3 – IOSTORE TESZT' : activeSub2Preview ? 'Professional Unified HUB R16.2 – ELŐZETES' : activeDunePreview ? 'Professional Unified HUB R16.1 – ELŐZETES' : (latest.version || '').includes('all-backends')
+      activeHubTitle = latest.url === webDownload16103.url ? 'Professional Unified HUB R16.10.3' : activeBeamNG1692 ? 'Professional Unified HUB R16.10.2' : activeBeamNGPreview ? 'Professional Unified HUB R16.6 – BEAMNG ELŐZETES' : activeSub2IoStore ? 'Professional Unified HUB R16.3 – IOSTORE TESZT' : activeSub2Preview ? 'Professional Unified HUB R16.2 – ELŐZETES' : activeDunePreview ? 'Professional Unified HUB R16.1 – ELŐZETES' : (latest.version || '').includes('all-backends')
         ? 'Professional Unified HUB R14.4 – All Backends Fix'
         : 'Professional Unified HUB ' + (latest.version || '– aktuális kiadás');
       activeHubDescription = String(latest.notes || 'Windows + Linux • grafikus GamesTech fordító').slice(0, 240);
@@ -75,7 +77,7 @@
       // No verifiable released asset: keep the stable public ZIP.
     }
   }
-  void updateHubLinkWhenPublished(webDownload16102).then(ready => {
+  void updateHubLinkWhenPublished(webDownload16103).then(ready => {
     if (!ready) return updateHubLinkWhenPublished();
   });
 
@@ -809,8 +811,8 @@
 
   const dunePreviewBody = () =>
     (activeBeamNG1692 ? '<p><strong>Dune: Awakening 1.6.05.1 / 1.6.05.0 – előzetes magyarítás.</strong></p>' : '<p><strong>Dune: Awakening 1.6.0.0 – előzetes magyarítás.</strong></p>') +
-    (activeBeamNG1692 ? '<p>Steam build: 27483329 (1.6.05.1) / 27415414 (1.6.05.0). A Windows/Linux R16.10.2 HUB a két ellenőrzött buildet támogatja; minden más buildet elutasít. Az 55 515 angol forrásrekord megegyezik, a 46 972 magyarított/eltérő rekord és 8 543 változatlan/fallback megmaradt.</p>' : '<p>A korábbi előzetes csomag Steam buildje: 26983797.</p>') +
-    '<p>A teljes játékbeli magyarítás és a tényleges játékbeli Windows-futtatás még nem igazolt. A HUB natív Windows válaszképességi tesztje sikerült.</p>' +
+    (activeBeamNG1692 ? '<p>Steam build: 27483329 (1.6.05.1) / 27415414 (1.6.05.0). A Windows/Linux HUB jelenlegi kiadása a két ellenőrzött buildet támogatja; minden más buildet elutasít. Az 55 515 angol forrásrekord megegyezik, a 46 972 magyarított/eltérő rekord és 8 543 változatlan/fallback megmaradt.</p>' : '<p>A korábbi előzetes csomag Steam buildje: 26983797.</p>') +
+    '<p>A teljes játékbeli magyarítás továbbra sem igazolt. Az előző R16.10.2 kiadás Windowsos játékbeli magyar szövegeit felhasználói próba igazolta; az új HUB natív Windows és Linux telepítési/visszaállítási tesztje sikerült.</p>' +
     (activeDunePreview
       ? '<p>Az ellenőrzött új HUB ZIP letölthető.</p>'
       : '<p>A frissített csomag nyilvános ZIP-jének ellenőrzése még szükséges. A jelenlegi HUB-letöltés változatlan.</p>') +
@@ -909,7 +911,7 @@
     ),
     'news-installer': () => openModal(
       'Új telepítő rendszer',
-      '<p>A Windows/Linux univerzális R16.10.2 telepítő külön kiadásként érhető el. Letöltéshez regisztráció szükséges.</p>',
+      '<p>A Windows/Linux univerzális '+escapeHtml(activeHubTitle)+' telepítő grafikus frissítéssel érhető el. Letöltéshez regisztráció szükséges.</p>',
       downloadActions()
     ),
     language: () => showToast('Magyar nyelv aktív'),

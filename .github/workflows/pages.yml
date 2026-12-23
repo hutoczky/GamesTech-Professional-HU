@@ -25,6 +25,10 @@ jobs:
           rm -rf _site
           mkdir -p _site
           cp index.html latest.json .nojekyll _site/
+          if [ -f latest-signed.json ]; then
+            cp latest-signed.json _site/latest-signed.json
+            cmp latest-signed.json _site/latest-signed.json
+          fi
           cp *.css *.js _site/
           cp -R assets _site/assets
           # Exact allowlist: frontend only. Never copy Worker source, private deployment or signer configuration.
