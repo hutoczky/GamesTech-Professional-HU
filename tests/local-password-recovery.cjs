@@ -102,10 +102,11 @@ async function main(){
     const errors=[];
     p.on('pageerror',e=>errors.push(String(e.message)));
     await p.goto(base,{waitUntil:'domcontentloaded'});
-    // Anonymous download asks for registration; register still opens the requested public asset.
+    // Anonymous download asks for central registration; a previously saved local account can still open the requested public asset.
     await p.locator('[data-action="games"]').first().click();
     await p.locator('#modal .protected-link').first().click();
-    await authChoice(p,'register').waitFor();
+    await authChoice(p,'central-register').waitFor();
+    assert.equal(await authChoice(p,'central-reset').isVisible(),true,'new account recovery is available on account chooser');
     assert.equal(await opens(p),0,'anonymous download must remain gated');
     // Ordinary signed-out visitors find the recovery function directly,
     // before entering any credentials or creating a fixture account.
@@ -117,12 +118,11 @@ async function main(){
     const loginText=await p.locator('#modal-body').textContent();
     assert.doesNotMatch(loginText,/statikus verzió|tesztverzió|demó/i);
     await p.locator('.back-auth').click();
-    await authChoice(p,'register').click();
-    await p.locator('#reg-name').fill('Recovery Fixture');
-    await p.locator('#reg-email').fill(EMAIL);
-    await p.locator('#reg-password').fill(OLD_PASSWORD);
-    await p.locator('#registration-form input[name=consent]').check();
-    await submit(p,'registration-form').click();
+    // Simulate the exact legacy local record produced before central registration existed.
+    // Legacy recovery must remain functional with the central service enabled, without network.
+    await p.evaluate(({key,email,hash})=>localStorage.setItem(key,JSON.stringify({name:'Recovery Fixture',email,passwordHash:hash,registeredAt:'2026-01-01'})),{key:KEY,email:EMAIL,hash:sha(OLD_PASSWORD)});
+    await authChoice(p,'login').click();
+    await enterLogin(p,OLD_PASSWORD);
     await p.waitForFunction(()=>window.__recoveryTestOpened.length===1);
     assert.equal((await stored(p)).email,EMAIL);
     assert.equal((await stored(p)).passwordHash,sha(OLD_PASSWORD));
